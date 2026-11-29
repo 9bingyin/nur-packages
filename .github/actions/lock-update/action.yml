@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Create bot token
+    - name: Token
       id: app-token
       uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
       with:
@@ -18,7 +18,7 @@ runs:
         private-key: ${{ inputs.app_private_key }}
         permission-contents: write
         permission-pull-requests: write
-    - name: Configure git
+    - name: Git Setup
       id: git
       shell: bash
       working-directory: ${{ github.workspace }}
@@ -33,11 +33,11 @@ runs:
         echo "name=${APP_SLUG}[bot]" >> "$GITHUB_OUTPUT"
         gh auth setup-git
         ./.github/scripts/configure-git-auth.sh
-    - name: Update lock
+    - name: Update
       shell: bash
       working-directory: ${{ github.workspace }}
       run: nix flake update --print-build-logs
-    - name: Open pull request
+    - name: Publish
       shell: bash
       working-directory: ${{ github.workspace }}
       env:

@@ -105,7 +105,6 @@ async function main(): Promise<void> {
           system,
           '--skip-cached',
           '--no-nom',
-          '--no-fold',
           '--niks3-server',
           server,
           '--result-format',

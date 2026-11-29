@@ -40,6 +40,8 @@ jobs:
           persist-credentials: false
       - name: Nix Setup
         uses: ./.github/actions/setup-nix
+        with:
+          limit_build_concurrency: "true"
       - name: Cache
         uses: ./.github/actions/cache
         with:

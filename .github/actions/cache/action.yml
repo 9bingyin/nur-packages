@@ -7,7 +7,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Build uncached packages
+    - name: Build
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
@@ -15,7 +15,7 @@ runs:
         NIXPKGS_ALLOW_UNFREE: "1"
         SYSTEM: ${{ inputs.system }}
       run: ./.github/scripts/cache.ts
-    - name: Upload report
+    - name: Report Upload
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
