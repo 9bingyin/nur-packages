@@ -52,6 +52,8 @@ jobs:
           persist-credentials: false
       - name: Nix Setup
         uses: ./.github/actions/setup-nix
+        with:
+          limit_build_concurrency: "true"
       - name: Build
         uses: ./.github/actions/build
         with:
