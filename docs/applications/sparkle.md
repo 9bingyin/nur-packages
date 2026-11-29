@@ -20,10 +20,10 @@ Sparkle 是 Mihomo 图形客户端，仅支持 `aarch64-darwin`。
 ```nix
 { inputs, pkgs, ... }:
 let
-  sparkle = inputs.nur-packages.packages.${pkgs.stdenv.hostPlatform.system}.sparkle;
+  sparkle = inputs.nur-9bingyin.packages.${pkgs.stdenv.hostPlatform.system}.sparkle;
 in
 {
-  imports = [ inputs.nur-packages.darwinModules.sparkle ];
+  imports = [ inputs.nur-9bingyin.darwinModules.sparkle ];
 
   services.sparkle = {
     enable = true;

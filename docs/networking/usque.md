@@ -9,7 +9,7 @@ Usque 是 Cloudflare WARP 的 MASQUE 客户端。软件包是 nixpkgs 的 `pkgs.
 ```nix
 { inputs, ... }:
 {
-  imports = [ inputs.nur-packages.nixosModules.usque ];
+  imports = [ inputs.nur-9bingyin.nixosModules.usque ];
 
   services.usque = {
     enable = true;

@@ -17,7 +17,7 @@ NixOS 和 nix-darwin 用 Home Manager 的 `sharedModules` 引入这个模块。
 ```nix
 { inputs, ... }:
 {
-  imports = [ inputs.nur-packages.homeModules.helium ];
+  imports = [ inputs.nur-9bingyin.homeModules.helium ];
 
   programs.helium = {
     enable = true;

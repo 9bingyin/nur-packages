@@ -9,7 +9,7 @@ Synthesizer V Studio 2 Pro 是歌声合成软件，仅支持 `aarch64-darwin`。
 ```nix
 { inputs, ... }:
 {
-  imports = [ inputs.nur-packages.darwinModules.synthesizer-v-studio-2-pro ];
+  imports = [ inputs.nur-9bingyin.darwinModules.synthesizer-v-studio-2-pro ];
 
   programs.synthesizer-v-studio-2-pro.enable = true;
 }

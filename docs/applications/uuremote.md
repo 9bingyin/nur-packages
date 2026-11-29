@@ -11,11 +11,11 @@ UU Remote 是网易 UU 远程，仅支持 `aarch64-darwin`。
 ```nix
 { inputs, pkgs, ... }:
 {
-  imports = [ inputs.nur-packages.darwinModules.uuremote ];
+  imports = [ inputs.nur-9bingyin.darwinModules.uuremote ];
 
   services.uuremote = {
     enable = true;
-    package = inputs.nur-packages.packages.${pkgs.stdenv.hostPlatform.system}.uuremote;
+    package = inputs.nur-9bingyin.packages.${pkgs.stdenv.hostPlatform.system}.uuremote;
   };
 }
 ```

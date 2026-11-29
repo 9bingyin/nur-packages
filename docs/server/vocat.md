@@ -7,7 +7,7 @@ Vocat 是 Quectel EC20/EC25 和中国移动 ML307 蜂窝模组的 Web 控制台�
 ```nix
 { inputs, ... }:
 {
-  imports = [ inputs.nur-packages.nixosModules.vocat ];
+  imports = [ inputs.nur-9bingyin.nixosModules.vocat ];
 
   nixpkgs.config.allowUnfree = true;
 
