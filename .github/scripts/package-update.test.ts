@@ -32,7 +32,7 @@ describe('update authentication', () => {
       runs: {
         steps: expect.arrayContaining([
           expect.objectContaining({
-            name: 'Update packages',
+            run: './.github/scripts/package-update.ts',
             env: expect.objectContaining({
               GH_TOKEN: '${{ steps.app-token.outputs.token }}',
               GITHUB_TOKEN: '${{ github.token }}',
