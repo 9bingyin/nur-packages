@@ -84,17 +84,22 @@
           checks = {
             package-metadata =
               let
-                required = [
+                baseRequired = [
                   "description"
                   "homepage"
                   "license"
                   "maintainers"
-                  "mainProgram"
                 ];
                 missing = lib.concatMap (
                   name:
                   let
                     package = packages.${name};
+                    # Steam compatibility tools only expose steamcompattool and have no $out/bin.
+                    required =
+                      baseRequired
+                      ++ lib.optionals (!(builtins.elem "steamcompattool" (package.outputs or [ ]))) [
+                        "mainProgram"
+                      ];
                   in
                   map (field: "${name}.meta.${field}") (
                     builtins.filter (
@@ -126,6 +131,10 @@
             treefmt = formatter.check self;
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            shorin-proton-wrapper = import ./checks/shorin-proton-wrapper.nix {
+              inherit pkgs;
+              package = packages.shorin-proton-wrapper;
+            };
             vocat = import ./checks/vocat.nix {
               inherit pkgs;
               package = packages.vocat;

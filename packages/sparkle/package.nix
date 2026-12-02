@@ -22,13 +22,13 @@
 }:
 let
   pname = "sparkle";
-  version = "1.26.10";
+  version = "1.26.11";
 
   src = fetchFromGitHub {
     owner = "xishang0128";
     repo = "sparkle";
     tag = version;
-    hash = "sha256-X6y6MQM90vQg0TyJnhVkclPUrloE8DfB3D3j24ZmBtw=";
+    hash = "sha256-8l2KHisX1fOi6YuciaaTgqYJaAz9V+9yovm0MZRoBIU=";
   };
 
   sparkle-service = buildGoModule {
@@ -55,7 +55,7 @@ let
       pnpm
       ;
     fetcherVersion = 4;
-    hash = "sha256-PLHnFUcW/P+8ZFDU9iP5WpItaA7PecCR5AFEfoO7oGI=";
+    hash = "sha256-dZRVWlfA4kdYlIHSS1M9dGwR7OKAIFV0RLGZ2Ejm5aE=";
   };
 in
 stdenvNoCC.mkDerivation {
