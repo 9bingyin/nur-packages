@@ -99,10 +99,15 @@ stdenv.mkDerivation (finalAttrs: {
       packages/cli/src/__tests__/commands/dev/spawn.test.ts \
       packages/cli/src/__tests__/commands/dev/discover.test.ts \
       --replace-fail '#!/usr/bin/env node' '#!${lib.getExe nodejs}'
+    # Inline @cloudflare/deploy-helpers so its FormData uses the undici mock's globalThis.FormData.
+    substituteInPlace packages/cli/vite.config.ts \
+      --replace-fail \
+        'inline: ["@cloudflare/workers-utils", "@cloudflare/workers-auth"]' \
+        'inline: ["@cloudflare/workers-utils", "@cloudflare/workers-auth", "@cloudflare/deploy-helpers"]'
     export SSL_CERT_FILE=${cacert}/etc/ssl/certs/ca-bundle.crt
-    # This integration test needs the separately installed Wrangler fixture workspace.
+    # These integration tests need the separately installed Wrangler fixture workspace.
     pnpm --filter cf exec node node_modules/vite-plus/bin/vp test run \
-      --testNamePattern='^(?!.*builds and profiles a Worker from cloudflare.config.ts)'
+      --testNamePattern='^(?!.*(?:builds and profiles a Worker from cloudflare\.config\.ts|builds a working Worker route and binding after explicit migration))'
 
     runHook postCheck
   '';
