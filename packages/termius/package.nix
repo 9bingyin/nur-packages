@@ -27,11 +27,14 @@ stdenvNoCC.mkDerivation {
   inherit (source) version;
 
   src = fetchurl {
-    url =
+    urls =
       if isDarwin then
-        "https://web.archive.org/web/${source.waybackTimestamp}if_/https://autoupdate.termius.com/mac-arm64/Termius.zip"
+        [
+          "https://web.archive.org/web/${source.waybackTimestamp}if_/https://autoupdate.termius.com/mac-arm64/Termius.zip"
+          "https://autoupdate.termius.com/mac-arm64/Termius.zip"
+        ]
       else
-        "https://deb.termius.com/pool/main/t/termius-app/termius-app_${source.version}_amd64.deb";
+        [ "https://deb.termius.com/pool/main/t/termius-app/termius-app_${source.version}_amd64.deb" ];
     hash = source.hashes.${system};
   };
 
