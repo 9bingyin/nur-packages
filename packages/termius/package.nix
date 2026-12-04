@@ -55,11 +55,10 @@ stdenvNoCC.mkDerivation {
     udev
   ];
 
-  # Electron loads these libraries at runtime rather than linking them directly.
-  runtimeDependencies = lib.optionals isLinux [
-    (lib.getLib libglvnd)
-    (lib.getLib libnotify)
-  ];
+  runtimeDependencies = lib.optionals isLinux [ (lib.getLib libnotify) ];
+
+  # ANGLE loads OpenGL from its shared libraries, not from the main executable.
+  appendRunpaths = lib.optionals isLinux [ "${lib.getLib libglvnd}/lib" ];
 
   strictDeps = true;
   dontUnpack = isDarwin;
