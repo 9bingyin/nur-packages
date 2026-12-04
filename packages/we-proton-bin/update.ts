@@ -170,9 +170,7 @@ function parseReleases(value: unknown): readonly GitHubRelease[] {
 
 // GitHub returns releases newest first. The first stable tag that matches
 // is the latest, including when a newer prerelease sits above it.
-export function latestVersion(
-  releases: readonly GitHubRelease[],
-): string | null {
+function latestVersion(releases: readonly GitHubRelease[]): string | null {
   for (const release of releases) {
     if (release.prerelease || !RELEASE_TAG.test(release.tag_name)) {
       continue
@@ -182,7 +180,7 @@ export function latestVersion(
   return null
 }
 
-export function currentVersion(text: string): string {
+function currentVersion(text: string): string {
   const version = text.match(VERSION_LINE)?.[1]
   if (version === undefined) {
     throw new Error('Failed to read current we-proton-bin version')
@@ -190,7 +188,7 @@ export function currentVersion(text: string): string {
   return version
 }
 
-export function urlAtVersion(
+function urlAtVersion(
   url: string,
   oldVersion: string,
   newVersion: string,
@@ -216,7 +214,7 @@ function replaceOnce(
   return parts.join(replacement)
 }
 
-export function updatePackageText(
+function updatePackageText(
   text: string,
   version: string,
   updates: readonly HashUpdate[],
@@ -425,12 +423,10 @@ async function main(): Promise<void> {
   console.error(`${attr}: ${oldVersion} -> ${newVersion}`)
 }
 
-if (import.meta.main) {
-  try {
-    await main()
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error(`error: ${message}`)
-    process.exitCode = 1
-  }
+try {
+  await main()
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(`error: ${message}`)
+  process.exitCode = 1
 }
