@@ -3,59 +3,122 @@
   lib,
   stdenvNoCC,
   fetchurl,
+  autoPatchelfHook,
+  dpkg,
   makeWrapper,
+  wrapGAppsHook3,
+  alsa-lib,
+  gtk3,
+  libdrm,
+  libgbm,
+  libglvnd,
+  libnotify,
+  libsecret,
+  nss,
+  udev,
+  xdg-utils,
 }:
 let
-  version = "10.4.1";
-  waybackTimestamp = "20261109033839";
+  inherit (stdenvNoCC.hostPlatform) isDarwin isLinux system;
+  source = (lib.importJSON ./sources.json).${if isDarwin then "darwin" else "linux"};
 in
 stdenvNoCC.mkDerivation {
   pname = "termius";
-  inherit version;
+  inherit (source) version;
 
   src = fetchurl {
-    url = "https://web.archive.org/web/${waybackTimestamp}if_/https://autoupdate.termius.com/mac-arm64/Termius.zip";
-    hash = "sha512-k34UnL4wuRHnqu64JWCLB+mE3rm+/0hJSX/J1jcM8RteGzWhY9Qh7rO7pLHoP6xoT3lfss0/CeCiPaQoSpdnLg==";
+    url =
+      if isDarwin then
+        "https://web.archive.org/web/${source.waybackTimestamp}if_/https://autoupdate.termius.com/mac-arm64/Termius.zip"
+      else
+        "https://deb.termius.com/pool/main/t/termius-app/termius-app_${source.version}_amd64.deb";
+    hash = source.hashes.${system};
   };
 
   nativeBuildInputs = [
-    _7zz
     makeWrapper
+  ]
+  ++ lib.optionals isDarwin [ _7zz ]
+  ++ lib.optionals isLinux [
+    autoPatchelfHook
+    dpkg
+    wrapGAppsHook3
   ];
 
-  dontUnpack = true;
-  dontPatch = true;
+  buildInputs = lib.optionals isLinux [
+    alsa-lib
+    gtk3
+    libdrm
+    libgbm
+    libsecret
+    nss
+    udev
+  ];
+
+  # Electron loads these libraries at runtime rather than linking them directly.
+  runtimeDependencies = lib.optionals isLinux [
+    (lib.getLib libglvnd)
+    (lib.getLib libnotify)
+  ];
+
+  strictDeps = true;
+  dontUnpack = isDarwin;
   dontConfigure = true;
   dontBuild = true;
-  dontFixup = true;
-  dontStrip = true;
+  dontFixup = isDarwin;
+  dontWrapGApps = true;
 
-  installPhase = ''
-    runHook preInstall
+  installPhase =
+    if isDarwin then
+      ''
+        runHook preInstall
 
-    unpacked="$TMPDIR/Termius"
-    mkdir "$unpacked"
-    7zz x -snld -sns- -o"$unpacked" "$src"
+        unpacked="$TMPDIR/Termius"
+        mkdir "$unpacked"
+        7zz x -snld -sns- -o"$unpacked" "$src"
 
-    mkdir -p "$out/Applications" "$out/bin"
-    cp -R "$unpacked/Termius.app" "$out/Applications/Termius.app"
-    makeWrapper \
-      "$out/Applications/Termius.app/Contents/MacOS/Termius" \
-      "$out/bin/termius-app"
+        mkdir -p "$out/Applications" "$out/bin"
+        cp -R "$unpacked/Termius.app" "$out/Applications/Termius.app"
+        makeWrapper \
+          "$out/Applications/Termius.app/Contents/MacOS/Termius" \
+          "$out/bin/termius-app"
 
-    runHook postInstall
+        runHook postInstall
+      ''
+    else
+      ''
+        runHook preInstall
+
+        mkdir -p "$out/bin"
+        cp -r opt usr/share "$out/"
+        substituteInPlace "$out/share/applications/termius-app.desktop" \
+          --replace-fail /opt/Termius/termius-app "$out/bin/termius-app"
+
+        runHook postInstall
+      '';
+
+  postFixup = lib.optionalString isLinux ''
+    makeWrapper "$out/opt/Termius/termius-app" "$out/bin/termius-app" \
+      "''${gappsWrapperArgs[@]}" \
+      --prefix PATH : "${lib.makeBinPath [ xdg-utils ]}"
   '';
 
-  passthru.updateScript = ./update.ts;
+  passthru.updateScript = {
+    command = [ ./update.ts ];
+    supportedFeatures = [
+      "commit"
+      "same-version"
+    ];
+  };
 
   meta = {
     description = "Cross-platform SSH client with cloud data sync and more";
     homepage = "https://termius.com/";
-    downloadPage = "https://termius.com/download/macos";
+    downloadPage = "https://termius.com/download/${if isDarwin then "macos" else "linux"}";
     license = lib.licenses.unfree;
     maintainers = [ lib.maintainers._9bingyin ];
     mainProgram = "termius-app";
-    platforms = lib.platforms.darwin;
+    platforms = lib.intersectLists lib.platforms.linux lib.platforms.x86_64 ++ lib.platforms.darwin;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
 }

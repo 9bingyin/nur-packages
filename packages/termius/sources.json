@@ -1,0 +1,15 @@
+{
+  "linux": {
+    "hashes": {
+      "x86_64-linux": "sha256-C64o+k6JuIJOp5ATMUV/MTkn8M6qFlI8VzJlfbj0DfU="
+    },
+    "version": "10.4.1"
+  },
+  "darwin": {
+    "hashes": {
+      "aarch64-darwin": "sha512-k34UnL4wuRHnqu64JWCLB+mE3rm+/0hJSX/J1jcM8RteGzWhY9Qh7rO7pLHoP6xoT3lfss0/CeCiPaQoSpdnLg=="
+    },
+    "version": "10.4.1",
+    "waybackTimestamp": "20261109033839"
+  }
+}

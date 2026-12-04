@@ -2,18 +2,19 @@
 /*
 #! nix shell --inputs-from . nixpkgs#bun --command bun
 */
-/** Update Termius from the official appcast and archive its arm64 macOS ZIP. */
-
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import process from 'node:process'
+import sources from './sources.json'
 
+const APT_INDEX_URL =
+  'https://deb.termius.com/dists/squeeze/main/binary-amd64/Packages'
 const APPCAST_URL = 'https://autoupdate.termius.com/mac-arm64/latest-mac.yml'
 const SOURCE_URL = 'https://autoupdate.termius.com/mac-arm64/Termius.zip'
 const SPN2_SAVE_URL = 'https://web.archive.org/save'
 const SPN2_STATUS_URL = 'https://web.archive.org/save/status'
 const CDX_API_URL = 'https://web.archive.org/cdx/search/cdx'
-const PACKAGE_PATH = join(import.meta.dir, 'package.nix')
+const SOURCES_PATH = join(import.meta.dir, 'sources.json')
 const USER_AGENT = 'nur-packages (+https://github.com/9bingyin/nur-packages)'
 const HTTP_RETRY_STATUSES = new Set([408, 429, 500, 502, 503, 504])
 const MAX_HTTP_RETRIES = 2
@@ -583,84 +584,91 @@ async function resolveTimestamp(hashValue: string): Promise<string> {
   )
 }
 
-function uniqueMatch(
-  text: string,
-  pattern: RegExp,
-  error: string,
-): RegExpExecArray {
-  const matches = [...text.matchAll(new RegExp(pattern.source, 'gm'))]
-  if (matches.length !== 1 || matches[0] === undefined) {
-    throw new Error(error)
-  }
-  return matches[0]
-}
-
-function replaceOnce(
-  text: string,
-  pattern: RegExp,
-  replacement: string,
-  error: string,
-): string {
-  uniqueMatch(text, pattern, error)
-  return text.replace(pattern, replacement)
-}
-
-function currentValue(text: string, pattern: RegExp, error: string): string {
-  const value = uniqueMatch(text, pattern, error)[1]
-  if (value === undefined) {
-    throw new Error(error)
-  }
-  return value
-}
-
-async function updatePackage(
-  version: string,
-  hashValue: string,
-): Promise<void> {
-  const text = await Bun.file(PACKAGE_PATH).text()
-  const currentVersion = currentValue(
-    text,
-    /^ {2}version = "([^"]+)";/m,
-    'Failed to read the current Termius version',
-  )
-  currentValue(
-    text,
-    /^ {2}waybackTimestamp = "([0-9]{14})";/m,
-    'Failed to read the current Termius Wayback timestamp',
-  )
-  const currentHash = currentValue(
-    text,
-    /^ {4}hash = "([^"]+)";/m,
-    'Failed to read the current Termius hash',
-  )
-  if (currentVersion === version && currentHash === hashValue) {
-    console.log(`termius is already at ${version}`)
-    return
+async function updateLinux(): Promise<typeof sources.linux> {
+  const index = (await readUrl(APT_INDEX_URL)).replaceAll('\r\n', '\n')
+  const [release, duplicate] = index
+    .split('\n\n')
+    .filter((entry) => /^Package: termius-app$/m.test(entry))
+  if (release === undefined || duplicate !== undefined) {
+    throw new Error('Expected one stable termius-app entry in the APT index')
   }
 
-  const timestamp = await resolveTimestamp(hashValue)
-  const updated = replaceOnce(
-    replaceOnce(
-      replaceOnce(
-        text,
-        /^ {2}version = "[^"]+";/m,
-        `  version = "${version}";`,
-        'Failed to update the Termius version',
-      ),
-      /^ {2}waybackTimestamp = "[0-9]{14}";/m,
-      `  waybackTimestamp = "${timestamp}";`,
-      'Failed to update the Termius Wayback timestamp',
-    ),
-    /^ {4}hash = "[^"]+";/m,
-    `    hash = "${hashValue}";`,
-    'Failed to update the Termius hash',
-  )
-  await Bun.write(PACKAGE_PATH, updated)
+  const version = /^Version: (\d+(?:\.\d+)+)$/m.exec(release)?.[1]
+  const digest = /^SHA256: ([0-9a-f]{64})$/m.exec(release)?.[1]
+  const filename = /^Filename: (\S+)$/m.exec(release)?.[1]
+  if (
+    version === undefined ||
+    digest === undefined ||
+    !/^Architecture: amd64$/m.test(release) ||
+    filename !== `pool/main/t/termius-app/termius-app_${version}_amd64.deb`
+  ) {
+    throw new Error('Unexpected termius-app release metadata')
+  }
+
+  const hash = `sha256-${Buffer.from(digest, 'hex').toString('base64')}`
+  const current = sources.linux
+  if (current.version === version && current.hashes['x86_64-linux'] === hash) {
+    return current
+  }
+  return { hashes: { 'x86_64-linux': hash }, version }
+}
+
+async function updateDarwin(): Promise<typeof sources.darwin> {
+  const [version, hash] = latestRelease(await readUrl(APPCAST_URL))
+  const current = sources.darwin
+  if (
+    current.version === version &&
+    current.hashes['aarch64-darwin'] === hash
+  ) {
+    return current
+  }
+  return {
+    hashes: { 'aarch64-darwin': hash },
+    version,
+    waybackTimestamp: await resolveTimestamp(hash),
+  }
 }
 
 async function main(): Promise<void> {
-  const [version, hashValue] = latestRelease(await readUrl(APPCAST_URL))
-  await updatePackage(version, hashValue)
+  const [linux, darwin] = await Promise.allSettled([
+    updateLinux(),
+    updateDarwin(),
+  ])
+  const updated = {
+    linux: linux.status === 'fulfilled' ? linux.value : sources.linux,
+    darwin: darwin.status === 'fulfilled' ? darwin.value : sources.darwin,
+  }
+  const changes = (['linux', 'darwin'] as const).flatMap((platform) => {
+    const result = platform === 'linux' ? linux : darwin
+    if (result.status === 'rejected') {
+      const error: unknown = result.reason
+      log(
+        `${platform}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return []
+    }
+    if (updated[platform] === sources[platform]) {
+      return []
+    }
+    const oldVersion = sources[platform].version
+    const newVersion = updated[platform].version
+    return [
+      oldVersion === newVersion
+        ? `${platform} refresh ${newVersion}`
+        : `${platform} ${oldVersion} -> ${newVersion}`,
+    ]
+  })
+  if (changes.length === 0) {
+    if (linux.status === 'rejected' || darwin.status === 'rejected') {
+      throw new Error('Could not check all Termius sources')
+    }
+    console.log('[]')
+    return
+  }
+  await Bun.write(SOURCES_PATH, `${JSON.stringify(updated, null, 2)}\n`)
+  console.log(
+    JSON.stringify([{ commitMessage: `termius: ${changes.join(', ')}` }]),
+  )
 }
 
 try {
