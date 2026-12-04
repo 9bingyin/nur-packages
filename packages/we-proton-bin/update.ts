@@ -16,7 +16,7 @@ const RELEASES_PER_PAGE = 100
 const MAX_RELEASE_PAGES = 10
 // Same tags as nix-update `--version-regex=^(we-proton-.*)$`, limited to
 // characters that can be written into a Nix string.
-export const RELEASE_TAG = /^we-proton-[A-Za-z0-9][A-Za-z0-9._+-]*$/
+const RELEASE_TAG = /^we-proton-[A-Za-z0-9][A-Za-z0-9._+-]*$/
 const SRI_HASH = /^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$/
 const VERSION_LINE = /^ {2}version = "([^"]+)";/m
 const GOT_HASH = /got:\s+(sha(?:256|512)-[A-Za-z0-9+/]+={0,2})/
@@ -79,23 +79,23 @@ in
 }
 `
 
-export type GitHubRelease = Readonly<{
+type GitHubRelease = Readonly<{
   prerelease: boolean
   tag_name: string
 }>
 
-export type VariantSource = Readonly<{
+type VariantSource = Readonly<{
   hash: string
   system: string
   url: string
 }>
 
-export type Evaluation = Readonly<{
+type Evaluation = Readonly<{
   sources: readonly VariantSource[]
   version: string
 }>
 
-export type HashUpdate = Readonly<{
+type HashUpdate = Readonly<{
   newHash: string
   oldHash: string
   system: string
@@ -145,7 +145,7 @@ function githubHeaders(): Record<string, string> {
   return headers
 }
 
-export function parseReleases(value: unknown): readonly GitHubRelease[] {
+function parseReleases(value: unknown): readonly GitHubRelease[] {
   if (!Array.isArray(value)) {
     throw new Error('GitHub releases payload is not an array')
   }
@@ -183,7 +183,7 @@ export function latestVersion(
 }
 
 export function currentVersion(text: string): string {
-  const version = VERSION_LINE.exec(text)?.[1]
+  const version = text.match(VERSION_LINE)?.[1]
   if (version === undefined) {
     throw new Error('Failed to read current we-proton-bin version')
   }
@@ -244,7 +244,7 @@ export function updatePackageText(
     }
     seen.add(update.oldHash)
   }
-  if (VERSION_LINE.exec(text)?.[1] === undefined) {
+  if (text.match(VERSION_LINE)?.[1] === undefined) {
     throw new Error('Failed to update we-proton-bin version')
   }
   let updated = text.replace(VERSION_LINE, () => `  version = "${version}";`)
@@ -259,7 +259,7 @@ export function updatePackageText(
   return updated
 }
 
-export function parseEvaluation(value: unknown): Evaluation {
+function parseEvaluation(value: unknown): Evaluation {
   if (
     !isRecord(value) ||
     typeof value.version !== 'string' ||

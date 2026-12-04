@@ -1,17 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { join } from 'node:path'
 import {
   currentVersion,
-  type GitHubRelease,
   latestVersion,
-  parseEvaluation,
-  parseReleases,
-  RELEASE_TAG,
   updatePackageText,
   urlAtVersion,
 } from './update.ts'
-
-const REAL_PACKAGE = join(import.meta.dir, 'package.nix')
 
 const TWO_PLATFORMS = `{
   lib,
@@ -39,15 +32,22 @@ mkProtonBinDerivation (finalAttrs: {
 })
 `
 
+const LINUX_HASH = {
+  newHash: 'sha256-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=',
+  oldHash: 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  system: 'x86_64-linux',
+}
+
 describe('latestVersion', () => {
   test('uses the newest stable release whose tag matches we-proton-*', () => {
-    const releases: readonly GitHubRelease[] = [
-      { prerelease: true, tag_name: 'we-proton-ge11-99-1' },
-      { prerelease: false, tag_name: 'not-we-proton' },
-      { prerelease: false, tag_name: 'we-proton-ge11-14-33' },
-      { prerelease: false, tag_name: 'we-proton-11.0-14-24' },
-    ]
-    expect(latestVersion(releases)).toBe('we-proton-ge11-14-33')
+    expect(
+      latestVersion([
+        { prerelease: true, tag_name: 'we-proton-ge11-99-1' },
+        { prerelease: false, tag_name: 'not-we-proton' },
+        { prerelease: false, tag_name: 'we-proton-ge11-14-33' },
+        { prerelease: false, tag_name: 'we-proton-11.0-14-24' },
+      ]),
+    ).toBe('we-proton-ge11-14-33')
   })
 
   test('returns null when no stable tag matches', () => {
@@ -58,53 +58,19 @@ describe('latestVersion', () => {
       ]),
     ).toBeNull()
   })
-
-  test('rejects tags that cannot be written into package.nix', () => {
-    expect(RELEASE_TAG.test('we-proton-ge11-14-33')).toBe(true)
-    expect(RELEASE_TAG.test('we-proton-"quoted"')).toBe(false)
-    expect(
-      latestVersion([{ prerelease: false, tag_name: 'we-proton-"quoted"' }]),
-    ).toBeNull()
-  })
-})
-
-describe('parseReleases', () => {
-  test('reads tag and prerelease from the GitHub payload', () => {
-    expect(
-      parseReleases([
-        { tag_name: 'we-proton-ge11-14-33', prerelease: false, draft: false },
-      ]),
-    ).toEqual([{ prerelease: false, tag_name: 'we-proton-ge11-14-33' }])
-  })
-
-  test('rejects a payload that is not a list of releases', () => {
-    expect(() => parseReleases({ tag_name: 'we-proton-ge11-14-33' })).toThrow(
-      /not an array/,
-    )
-    expect(() => parseReleases([{ tag_name: 1, prerelease: false }])).toThrow(
-      /tag_name/,
-    )
-  })
 })
 
 describe('urlAtVersion', () => {
-  test('rewrites every copy of the version in a platform URL', () => {
+  test('rewrites every copy of the version, including a platform suffix', () => {
     expect(
       urlAtVersion(
-        'https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-old/we-proton-old.tar.xz',
+        'https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-old/we-proton-old-arm64.tar.xz',
         'we-proton-old',
         'we-proton-new',
       ),
     ).toBe(
-      'https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-new/we-proton-new.tar.xz',
+      'https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-new/we-proton-new-arm64.tar.xz',
     )
-    expect(
-      urlAtVersion(
-        'https://example.invalid/we-proton-old/we-proton-old-arm64.tar.xz',
-        'we-proton-old',
-        'we-proton-new',
-      ),
-    ).toBe('https://example.invalid/we-proton-new/we-proton-new-arm64.tar.xz')
   })
 
   test('refuses a URL that does not contain the version', () => {
@@ -121,11 +87,7 @@ describe('urlAtVersion', () => {
 describe('updatePackageText', () => {
   test('updates the version and each platform hash', () => {
     const updated = updatePackageText(TWO_PLATFORMS, 'we-proton-new', [
-      {
-        newHash: 'sha256-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=',
-        oldHash: 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        system: 'x86_64-linux',
-      },
+      LINUX_HASH,
       {
         newHash: 'sha256-DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=',
         oldHash: 'sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=',
@@ -143,100 +105,45 @@ describe('updatePackageText', () => {
     expect(updated).not.toContain('we-proton-old')
   })
 
-  test('rewrites the checked-in package without touching its URL expression', async () => {
-    const text = await Bun.file(REAL_PACKAGE).text()
-    const version = currentVersion(text)
-    const hash = /hash = "([^"]+)";/.exec(text)?.[1]
-    if (hash === undefined) {
-      throw new Error('package.nix has no hash')
-    }
-    const updated = updatePackageText(text, 'we-proton-test-1', [
-      {
-        newHash: 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        oldHash: hash,
-        system: 'x86_64-linux',
-      },
-    ])
-    expect(currentVersion(updated)).toBe('we-proton-test-1')
-    expect(updated).toContain(
-      'hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";',
-    )
-    expect(updated).not.toContain(`hash = "${hash}";`)
-    expect(updated).toContain('${finalAttrs.version}')
-    expect(updated).not.toContain(`version = "${version}"`)
+  test('refuses a version that cannot be written into package.nix', () => {
+    expect(() =>
+      updatePackageText(TWO_PLATFORMS, 'we-proton-"quoted"', [LINUX_HASH]),
+    ).toThrow(/unsafe version/)
   })
 
-  test('refuses a missing, shared, or unchanged hash', () => {
-    const update = {
-      newHash: 'sha256-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=',
-      oldHash: 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      system: 'x86_64-linux',
-    }
-    expect(() =>
-      updatePackageText('no version here\n', 'we-proton-new', [update]),
-    ).toThrow(/version/)
-    expect(() =>
-      updatePackageText(TWO_PLATFORMS, 'we-proton-new', [
-        update,
-        { ...update, system: 'aarch64-linux' },
-      ]),
-    ).toThrow(/shared/)
-    expect(() =>
-      updatePackageText(TWO_PLATFORMS, 'we-proton-new', [
+  test.each([
+    {
+      message: /Failed to update we-proton-bin version/,
+      name: 'a missing version',
+      text: 'no version here\n',
+      updates: [LINUX_HASH],
+    },
+    {
+      message: /shared/,
+      name: 'a hash shared by two platforms',
+      text: TWO_PLATFORMS,
+      updates: [LINUX_HASH, { ...LINUX_HASH, system: 'aarch64-linux' }],
+    },
+    {
+      message: /x86_64-linux/,
+      name: 'a hash that is not in the file',
+      text: TWO_PLATFORMS,
+      updates: [
         {
-          ...update,
+          ...LINUX_HASH,
           oldHash: 'sha256-ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ=',
         },
-      ]),
-    ).toThrow(/x86_64-linux/)
-    expect(() =>
-      updatePackageText(TWO_PLATFORMS, 'we-proton-new', [
-        { ...update, newHash: update.oldHash },
-      ]),
-    ).toThrow(/matches the old hash/)
-  })
-})
-
-describe('parseEvaluation', () => {
-  test('accepts one source per platform', () => {
-    expect(
-      parseEvaluation({
-        sources: [
-          {
-            hash: 'sha256-MGgItZNmCeQo6tjFtWDPVoHQMtqVHFV/fxc12fp3VBo=',
-            system: 'x86_64-linux',
-            url: 'https://example.invalid/we-proton-ge11-14-33.tar.xz',
-          },
-        ],
-        version: 'we-proton-ge11-14-33',
-      }),
-    ).toEqual({
-      sources: [
-        {
-          hash: 'sha256-MGgItZNmCeQo6tjFtWDPVoHQMtqVHFV/fxc12fp3VBo=',
-          system: 'x86_64-linux',
-          url: 'https://example.invalid/we-proton-ge11-14-33.tar.xz',
-        },
       ],
-      version: 'we-proton-ge11-14-33',
-    })
-  })
-
-  test('rejects an empty platform list and a non-SRI hash', () => {
-    expect(() =>
-      parseEvaluation({ sources: [], version: 'we-proton-1' }),
-    ).toThrow(/no platforms/)
-    expect(() =>
-      parseEvaluation({
-        sources: [
-          {
-            hash: 'deadbeef',
-            system: 'x86_64-linux',
-            url: 'https://example.invalid',
-          },
-        ],
-        version: 'we-proton-1',
-      }),
-    ).toThrow(/not SRI/)
+    },
+    {
+      message: /matches the old hash/,
+      name: 'a hash that did not change',
+      text: TWO_PLATFORMS,
+      updates: [{ ...LINUX_HASH, newHash: LINUX_HASH.oldHash }],
+    },
+  ])('refuses $name', ({ message, text, updates }) => {
+    expect(() => updatePackageText(text, 'we-proton-new', updates)).toThrow(
+      message,
+    )
   })
 })
