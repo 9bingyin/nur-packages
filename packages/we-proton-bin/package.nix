@@ -2,7 +2,6 @@
   lib,
   mkProtonBinDerivation,
   fetchzip,
-  nix-update-script,
 }:
 mkProtonBinDerivation (finalAttrs: {
   steamDisplayName = "WE-Proton";
@@ -20,12 +19,7 @@ mkProtonBinDerivation (finalAttrs: {
     };
   };
 
-  passthru.updateScript = nix-update-script {
-    extraArgs = [
-      "--version-regex=^(we-proton-.*)$"
-      "--use-github-releases"
-    ];
-  };
+  passthru.updateScript = ./update.ts;
 
   meta = {
     description = "Proton compatibility tool for WeGame based on GE-Proton and DW-Proton";
