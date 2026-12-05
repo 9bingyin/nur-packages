@@ -52,13 +52,13 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "shorin-proton-wrapper";
-  version = "1.2.1";
+  version = "1.2.2";
 
   src = fetchFromGitHub {
     owner = "SHORiN-KiWATA";
     repo = "proton-wrapper";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-ENk5kxILsICdZT7YaDJdi0kv9R2t+9DBhkVje6SIVIo=";
+    hash = "sha256-DIcYs3Rbd6U8/xKZ6OEM3dm7MW7cVRhlE9J6AA17tfk=";
   };
 
   strictDeps = true;
