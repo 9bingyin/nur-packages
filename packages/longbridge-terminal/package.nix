@@ -8,16 +8,16 @@
 }:
 rustPlatform.buildRustPackage rec {
   pname = "longbridge-terminal";
-  version = "0.33.0";
+  version = "0.34.0";
 
   src = fetchFromGitHub {
     owner = "longbridge";
     repo = "longbridge-terminal";
     rev = "v${version}";
-    hash = "sha256-G3ZIe402AK6GDZpk+6ahE7ksifoKfKdKnAwAS/QFYtk=";
+    hash = "sha256-t6qF4i2SKSuhR+D7HuBI1iDTd0zO2iBd1X7RiS+Tp/M=";
   };
 
-  cargoHash = "sha256-+1bnpToyh6AARrm7EBQ0mrbSlBcfSzMXFgxgiYbrZnw=";
+  cargoHash = "sha256-WIWicwWcEYeo9VrppSAe6BdbVwzksnDQ5fzk5W8JCk8=";
 
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ oniguruma ];
