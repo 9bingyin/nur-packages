@@ -9,11 +9,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "zen-browser-bin";
-  version = "1.25b";
+  version = "1.25.1b";
 
   src = fetchurl {
     url = "https://github.com/zen-browser/desktop/releases/download/${finalAttrs.version}/zen.macos-universal.dmg";
-    hash = "sha256-Y1xI1c5j27FEGDRkQhEAo4DmyEdn5aw383Bbbx8QeoQ=";
+    hash = "sha256-a2CcDabyzJLj/G0zRUZmAcGKes5GrW26r/luCrLM1HE=";
   };
 
   sourceRoot = ".";
