@@ -1,0 +1,38 @@
+diff --git a/fcitx5-addon/src/wowtype_engine.h b/fcitx5-addon/src/wowtype_engine.h
+index c5869bf..7681a19 100644
+--- a/fcitx5-addon/src/wowtype_engine.h
++++ b/fcitx5-addon/src/wowtype_engine.h
+@@ -310,7 +310,7 @@ FCITX_CONFIGURATION(
+     fcitx::Option<fcitx::Key, fcitx::KeyConstrain> translateModeKey{
+         this, "TranslateModeKey", "进出互译的快捷键（设了以后单按 Shift 只切中 / 英）", fcitx::Key(),
+         fcitx::KeyConstrain(fcitx::KeyConstrainFlags{fcitx::KeyConstrainFlag::AllowModifierLess})};
+-    fcitx::Option<bool> checkUpdate{this, "CheckUpdate", "自动检查更新（最多一小时一次）", true};
++    fcitx::Option<bool> checkUpdate{this, "CheckUpdate", "自动检查更新（最多一小时一次）", false};
+     // 打字统计默认关；开了也只在本机记每天的计数（字数、按键次数），不记打的内容，见 docs/CONFIG.md
+     fcitx::Option<bool> typingStats{this, "TypingStats",
+                                     "打字统计（只在本机记每天的字数和按键次数，不记打的内容）", false};
+diff --git a/settings/wowtype-config b/settings/wowtype-config
+index 6a0d6ba..61253cf 100644
+--- a/settings/wowtype-config
++++ b/settings/wowtype-config
+@@ -416,7 +416,7 @@ DEFAULTS = {
+     "TranslateLocalModel": "",
+     "TranslateLlamaServer": "",
+     "TranslateIdleMinutes": "5",
+-    "CheckUpdate": "True",
++    "CheckUpdate": "False",
+     "BetaUpdates": "False",
+     # 打字统计默认关：关着时输入法什么都不记
+     "TypingStats": "False",
+@@ -5568,7 +5568,10 @@ class SettingsWindow(Adw.ApplicationWindow):
+         self.refresh_shift_conflict()
+         self.release = None
+         self.update_files = []
+-        self.on_check_update()
++        if self.values.get("CheckUpdate") == "True":
++            self.on_check_update()
++        else:
++            self.latest_row.set_title("自动检查更新已关闭")
+ 
+     def new_page(self):
+         """设置页。页面标题在顶栏（on_page_changed 换），页面里不再放一遍。
