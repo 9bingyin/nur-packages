@@ -1,10 +1,12 @@
 {
   nixosModules = {
+    sonora = ./nixos/sonora.nix;
     usque = ./nixos/usque.nix;
     vocat = ./nixos/vocat.nix;
   };
   homeModules = {
     helium = ./hm/helium.nix;
+    sonora = ./hm/sonora.nix;
   };
   darwinModules = {
     sparkle = ./darwin/sparkle.nix;
