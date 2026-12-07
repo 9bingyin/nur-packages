@@ -24,6 +24,7 @@
 ## Networking
 
 - [Sparkle](applications/sparkle.md) 是 Mihomo 图形客户端。TUN 需要 nix-darwin 模块。
+- [UU Steam Deck 插件](networking/uuplugin.md) 是网易 UU 主机加速的 Steam Deck 插件，用 NixOS 模块启动。
 
 ### VPN
 

@@ -139,6 +139,12 @@
               inherit pkgs;
               package = packages.vocat;
             };
+          }
+          // lib.optionalAttrs (packages ? uuplugin) {
+            uuplugin = import ./checks/uuplugin.nix {
+              inherit pkgs;
+              package = packages.uuplugin;
+            };
           };
         }
       );

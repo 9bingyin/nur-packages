@@ -2,6 +2,7 @@
   nixosModules = {
     sonora = ./nixos/sonora.nix;
     usque = ./nixos/usque.nix;
+    uuplugin = ./nixos/uuplugin.nix;
     vocat = ./nixos/vocat.nix;
   };
   homeModules = {
