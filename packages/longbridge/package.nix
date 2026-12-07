@@ -25,29 +25,16 @@
   xz,
 }:
 let
-  version = "1.1.2";
-  srcs = {
-    x86_64-linux = {
-      suffix = "linux-x86_64.deb";
-      hash = "sha256-koBlI7urAp9H+A3x76FM9LjRkn4XZU49CCCDECSH4nc=";
-    };
-    aarch64-darwin = {
-      suffix = "macos-aarch64.dmg";
-      hash = "sha256-XRGBjG2H/6+q0aVvniTd1UdSBXXruQxnBsQpwhg99iI=";
-    };
-  };
-  srcInfo =
-    srcs.${stdenv.hostPlatform.system}
+  sources = lib.importJSON ./sources.json;
+  source =
+    sources.${stdenv.hostPlatform.system}
       or (throw "longbridge: unsupported system ${stdenv.hostPlatform.system}");
 in
 stdenv.mkDerivation {
   pname = "longbridge";
-  inherit version;
+  inherit (sources) version;
 
-  src = fetchurl {
-    url = "https://assets.lbkrs.com/github/release/longbridge-desktop/stable/longbridge-v${version}-${srcInfo.suffix}";
-    inherit (srcInfo) hash;
-  };
+  src = fetchurl { inherit (source) url hash; };
 
   nativeBuildInputs =
     lib.optionals stdenv.hostPlatform.isLinux [
