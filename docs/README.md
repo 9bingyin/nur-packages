@@ -13,6 +13,7 @@
 
 ### Audio
 
+- [Sonora](applications/sonora.md) 是音乐流媒体客户端，提供 NixOS 和 Home Manager 模块。
 - [Synthesizer V Studio 2 Pro](applications/synthesizer-v-studio-2-pro.md) 是歌声合成软件。安装插件需要 nix-darwin 模块。
 
 ## Server
