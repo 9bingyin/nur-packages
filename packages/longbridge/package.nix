@@ -22,6 +22,7 @@
   alsa-lib,
   sqlite,
   openssl,
+  xdg-utils,
   xz,
 }:
 let
@@ -105,6 +106,7 @@ stdenv.mkDerivation {
         cp -R usr/share $out/
 
         makeWrapper $out/lib/longbridge-desktop/longbridge $out/bin/longbridge-desktop \
+          --prefix PATH : ${lib.makeBinPath [ xdg-utils ]} \
           --prefix LD_LIBRARY_PATH : "${
             lib.makeLibraryPath [
               vulkan-loader
