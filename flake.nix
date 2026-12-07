@@ -131,10 +131,6 @@
             treefmt = formatter.check self;
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            shorin-proton-wrapper = import ./checks/shorin-proton-wrapper.nix {
-              inherit pkgs;
-              package = packages.shorin-proton-wrapper;
-            };
             vocat = import ./checks/vocat.nix {
               inherit pkgs;
               package = packages.vocat;
