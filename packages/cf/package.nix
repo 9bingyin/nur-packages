@@ -19,13 +19,13 @@
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "cf";
-  version = "1.0.0-rc.7";
+  version = "1.0.0-rc.9";
 
   src = fetchFromGitHub {
     owner = "cloudflare";
     repo = "cf";
     tag = "cf@${finalAttrs.version}";
-    hash = "sha256-jUInQ3M2I7GdndCr0NXSb/+kt4PZCKsET25OSjd6dzQ=";
+    hash = "sha256-kAsWRe+5F3ikfX3PeUPZpWdo9YdPhGP7gllbynopL2w=";
   };
 
   pnpmDeps = fetchPnpmDeps {
@@ -38,7 +38,7 @@ stdenv.mkDerivation (finalAttrs: {
       ;
     inherit pnpm;
     fetcherVersion = 4;
-    hash = "sha256-LWaHthmSXstvz4Wnp1vtdODT0pPqCAJhZRNSAHw+jUY=";
+    hash = "sha256-h67h/+1eg4bhgfWgVBzq2GtMldHbRpevpT0E6dQnrF4=";
 
     # Normalize Darwin's empty links directory: https://github.com/NixOS/nixpkgs/pull/575633.
     preFixup = ''
