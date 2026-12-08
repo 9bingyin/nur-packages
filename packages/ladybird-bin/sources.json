@@ -1,0 +1,15 @@
+{
+  "version": "2026.49.2",
+  "x86_64-linux": {
+    "url": "https://apt.ladybird.org/pool/main/l/ladybird/ladybird_2026.49.2-1~ubuntu26.04_amd64.deb",
+    "hash": "sha256-/24qT5qRPkRaf11S5xZ5WMCF7r7dXGwVhlIlkGo2hTg="
+  },
+  "aarch64-linux": {
+    "url": "https://apt.ladybird.org/pool/main/l/ladybird/ladybird_2026.49.2-1~ubuntu26.04_arm64.deb",
+    "hash": "sha256-MAWS+hcPGLCjopMo3W3RHJ0TgW47+9XVKyCU4AtAdNg="
+  },
+  "aarch64-darwin": {
+    "url": "https://download.ladybird.org/macos/2026.49.2/ladybird-2026.49.2-macOS-arm64.dmg",
+    "hash": "sha256-/Ht0lAI3FGLZFQG6Pp12re5nmIeUB7DSswgakJzlj5M="
+  }
+}

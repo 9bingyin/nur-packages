@@ -4,25 +4,84 @@
   fetchurl,
   _7zz,
   makeBinaryWrapper,
+  autoPatchelfHook,
+  patchelf,
+  dpkg,
+  stdenv,
+  qt6,
+  libdrm,
+  glib,
+  libglvnd,
+  pipewire,
+  libpulseaudio,
+  vulkan-loader,
+  wayland,
+  libxcb,
+  xcbutilwm,
+  xdg-utils,
+  cacert,
+  ffmpeg_9-headless,
+  libva-minimal,
+  makeFontsConf,
+  liberation_ttf_v2,
 }:
 
+let
+  inherit (stdenvNoCC.hostPlatform) isDarwin isLinux system;
+  sources = lib.importJSON ./sources.json;
+  source = sources.${system} or (throw "ladybird-bin: unsupported system ${system}");
+  fontsConf = makeFontsConf {
+    fontDirectories = [ liberation_ttf_v2 ];
+    # Keep NixOS system fonts without loading rules too new for the bundled Fontconfig.
+    includes = [ "/etc/fonts/conf.d/00-nixos-cache.conf" ];
+  };
+in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "ladybird-bin";
-  version = "2026.49.2";
+  inherit (sources) version;
+
+  strictDeps = true;
 
   src = fetchurl {
-    url = "https://download.ladybird.org/macos/${finalAttrs.version}/ladybird-${finalAttrs.version}-macOS-arm64.dmg";
-    hash = "sha256-/Ht0lAI3FGLZFQG6Pp12re5nmIeUB7DSswgakJzlj5M=";
+    # Debian's Ubuntu revision contains a tilde, which is invalid in a store name.
+    name = "ladybird-${finalAttrs.version}.${if isDarwin then "dmg" else "deb"}";
+    inherit (source) url hash;
   };
 
-  sourceRoot = ".";
+  sourceRoot = if isDarwin then "." else "root";
 
-  nativeBuildInputs = [
-    _7zz
-    makeBinaryWrapper
+  nativeBuildInputs =
+    lib.optionals isDarwin [
+      _7zz
+      makeBinaryWrapper
+    ]
+    ++ lib.optionals isLinux [
+      autoPatchelfHook
+      dpkg
+      patchelf
+      qt6.wrapQtAppsHook
+    ];
+
+  buildInputs = lib.optionals isLinux [
+    stdenv.cc.cc.lib
+    qt6.qtbase
+    qt6.qtpositioning
+    qt6.qtwayland
+    libdrm
+    glib
+    libglvnd
+    pipewire
+    libpulseaudio
+    vulkan-loader
+    wayland
+    libxcb
+    xcbutilwm
   ];
 
-  unpackPhase = ''
+  # The video decoder loads libva-drm with dlopen.
+  runtimeDependencies = lib.optional isLinux (lib.getLib libva-minimal);
+
+  unpackPhase = lib.optionalString isDarwin ''
     runHook preUnpack
     7zz x -snld -sns- "$src" >/dev/null
     runHook postUnpack
@@ -31,30 +90,67 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   dontPatch = true;
   dontConfigure = true;
   dontBuild = true;
-  dontFixup = true;
+  dontFixup = isDarwin;
   dontStrip = true;
+  dontWrapQtApps = true;
 
-  installPhase = ''
-    runHook preInstall
+  # SDL probes these optional backends at runtime.
+  autoPatchelfIgnoreMissingDeps = [
+    "libGLES_CM.so.1"
+    "libsteam_api.so"
+  ];
 
-    mkdir -p "$out/Applications" "$out/bin"
-    cp -R Ladybird.app "$out/Applications/Ladybird.app"
-    makeWrapper "$out/Applications/Ladybird.app/Contents/MacOS/Ladybird" "$out/bin/Ladybird"
+  installPhase =
+    if isDarwin then
+      ''
+        runHook preInstall
 
-    runHook postInstall
+        mkdir -p "$out/Applications" "$out/bin"
+        cp -R Ladybird.app "$out/Applications/Ladybird.app"
+        makeWrapper "$out/Applications/Ladybird.app/Contents/MacOS/ladybird" "$out/bin/ladybird"
+
+        runHook postInstall
+      ''
+    else
+      ''
+        runHook preInstall
+
+        mkdir -p "$out/libexec" "$out/bin"
+        cp -R opt/ladybird "$out/libexec/"
+        cp -R usr/share "$out/"
+        substituteInPlace "$out/share/applications/org.ladybird.Ladybird.desktop" \
+          "$out/share/dbus-1/services/org.ladybird.Ladybird.service" \
+          --replace-fail /opt/ladybird/bin/ladybird "$out/bin/ladybird"
+
+        runHook postInstall
+      '';
+
+  preFixup = lib.optionalString isLinux ''
+    addAutoPatchelfSearchPath "$out/libexec/ladybird/lib"
+    # ANGLE loads EGL after the GPU sandbox has restricted library access.
+    patchelf --add-needed libEGL.so.1 "$out/libexec/ladybird/libexec/ladybird-gpu"
+    makeQtWrapper "$out/libexec/ladybird/bin/ladybird" "$out/bin/ladybird" \
+      --prefix PATH : ${lib.makeBinPath [ xdg-utils ]} \
+      --set-default FONTCONFIG_FILE "${fontsConf}" \
+      --set-default LADYBIRD_SYSTEM_FFMPEG_LIBAVCODEC "${lib.getLib ffmpeg_9-headless}/lib/libavcodec.so" \
+      --append-flag --certificate \
+      --append-flag "${cacert}/etc/ssl/certs/ca-bundle.crt"
   '';
 
   passthru.updateScript = ./update.ts;
 
   meta = {
-    description = "Truly independent web browser";
+    description = "Independent web browser with its own standards-based engine";
     homepage = "https://ladybird.org";
     downloadPage = "https://ladybird.org/download/";
     changelog = "https://github.com/LadybirdBrowser/ladybird/releases/tag/${finalAttrs.version}";
     license = lib.licenses.bsd2;
     maintainers = [ lib.maintainers._9bingyin ];
-    mainProgram = "Ladybird";
-    platforms = lib.platforms.darwin;
+    mainProgram = "ladybird";
+    mainDarwinApp = "Ladybird.app";
+    platforms = lib.intersectLists (lib.platforms.linux ++ lib.platforms.darwin) (
+      lib.platforms.x86_64 ++ lib.platforms.aarch64
+    );
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
 })
