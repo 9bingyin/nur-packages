@@ -37,7 +37,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.updateScript = ./update.ts;
+  passthru.updateScript = ./update.sh;
 
   meta = {
     description = "High-performance, multiplayer code editor from the creators of Atom and Tree-sitter";

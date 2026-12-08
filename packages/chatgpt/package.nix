@@ -33,7 +33,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.updateScript = ./update.ts;
+  passthru.updateScript = ./update.sh;
 
   meta = {
     description = "Desktop application for ChatGPT";

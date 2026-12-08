@@ -50,7 +50,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   nativeInstallCheckInputs = [ versionCheckHook ];
   doInstallCheck = true;
 
-  passthru.updateScript = ./update.ts;
+  passthru.updateScript = ./update.sh;
 
   meta = {
     description = "Network acceleration plugin for Steam Deck";
