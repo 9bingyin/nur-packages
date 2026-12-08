@@ -14,13 +14,13 @@
 }:
 buildGoModule (finalAttrs: {
   pname = "vocat";
-  version = "0.4.5";
+  version = "0.4.6";
 
   src = fetchFromGitHub {
     owner = "MengMengCode";
     repo = "VoCat";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-4liwV69nFNnt3AwOSz4kodfeNoHBL79xW/b2WGZMZM0=";
+    hash = "sha256-0m0YceQNS9ytw90TCMXPuA7ad6/pqv+MMQsy2gnqyWw=";
   };
 
   vendorHash = "sha256-lSyVsQ0noO+9Gmk9G+xQi4sPLdc8SrDZqZvT3fDxCT8=";
