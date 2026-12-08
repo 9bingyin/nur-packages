@@ -18,12 +18,12 @@ Public key: `cache.bingyin.org-1:PU5qCuJfhYPKSIRdOMCndVB6Dn9rRRIRVZAnG2uAPSI=`
 
 ```nix
 environment.systemPackages = [
-  inputs.nur-9bingyin.packages.${pkgs.stdenv.hostPlatform.system}.cf
+  inputs.nur-9bingyin.packages.${pkgs.stdenv.hostPlatform.system}.gemini-api-cli
 ];
 ```
 
 ```shell
-nix run github:9bingyin/nur-packages#cf
+nix run github:9bingyin/nur-packages#gemini-api-cli
 ```
 
 The overlay builds the same packages with your nixpkgs, under `pkgs.nur-packages`. The cache matches only when that nixpkgs revision matches this repo.
@@ -32,7 +32,7 @@ The overlay builds the same packages with your nixpkgs, under `pkgs.nur-packages
 nixpkgs.overlays = [ inputs.nur-9bingyin.overlays.default ];
 
 environment.systemPackages = [
-  pkgs.nur-packages.cf
+  pkgs.nur-packages.gemini-api-cli
 ];
 ```
 
