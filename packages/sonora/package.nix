@@ -36,16 +36,16 @@
 # Upstream requires Rust 1.100 (std::mem::DropGuard); switch back to rustPlatform once nixpkgs catches up.
 rustPackages_1_100.rustPlatform.buildRustPackage (finalAttrs: {
   pname = "sonora";
-  version = "0.52.0";
+  version = "0.53.0";
 
   src = fetchFromGitHub {
     owner = "sonorahq";
     repo = "sonora";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-T2m7whk3iAwiEvBAMtKcbh4dCZMrobCcwpuH7GgeL0g=";
+    hash = "sha256-+r2uj/7hlDzuVYzBkSzFpewa9o3FMllinxTkWT9eZwA=";
   };
 
-  cargoHash = "sha256-iUJwy5yDYHILcKD2d5oKuTSwrrA+asJT/knpQTBO+5g=";
+  cargoHash = "sha256-4ne7JCq2ssgvBih3CuVlLGXqE5tOedUhXp5/ZySduA8=";
 
   strictDeps = true;
 
