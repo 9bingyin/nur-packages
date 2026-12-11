@@ -9,11 +9,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "macpacker-bin";
-  version = "1.3.1";
+  version = "1.4.0";
 
   src = fetchurl {
     url = "https://github.com/sarensw/MacPacker/releases/download/v${finalAttrs.version}/MacPacker_v${finalAttrs.version}.zip";
-    hash = "sha256-/drsKZStkTOUxvJJDVwCz9Ez+bOvBgLUrcUlCQT378o=";
+    hash = "sha256-NCcHBYWjqh1j1CoG9rS+LaE0wwowyXTTecfKvAOccBQ=";
   };
 
   sourceRoot = ".";
