@@ -6,7 +6,7 @@
 }:
 buildGoModule rec {
   pname = "mihomo-alpha";
-  version = "1.19.34-unstable-2026-12-11";
+  version = "1.19.35-unstable-2026-12-11";
 
   src = fetchFromGitHub {
     owner = "MetaCubeX";
