@@ -21,11 +21,11 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "instabox-bin";
-  version = "0.8.671";
+  version = "0.8.698";
 
   src = fetchurl {
     url = "https://registry.npmjs.org/instabox/-/instabox-${finalAttrs.version}.tgz";
-    hash = "sha256-AS/0ud0dkFYyAxwYB9Dx4ayhT7TpotZjBfwzY4vRGVw=";
+    hash = "sha256-QUdNk+jGJWx5zvHX+zl4aNwBBpzBiW0byMsHT0qZP7Q=";
   };
 
   nativeBuildInputs = [
