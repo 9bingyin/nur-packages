@@ -1,0 +1,26 @@
+diff --git a/crates/tsnet/build.rs b/crates/tsnet/build.rs
+index 0a7c226..cac25af 100644
+--- a/crates/tsnet/build.rs
++++ b/crates/tsnet/build.rs
+@@ -130,21 +130,6 @@ fn build(cargo: &Cargo, required: bool) -> Result<Built, Refusal> {
+     for replaced in &module.local_replacements {
+         watch_file(replaced);
+     }
+-    // The library's bytes, which a packaged Concord pins, depend on the compiler.
+-    let wanted = module
+-        .toolchain
+-        .ok_or_else(|| Refusal("go.mod names no toolchain".to_string()))?;
+-    let found = run(
+-        "go env",
+-        build_plan::go_command(&go, &cargo.sources, &environment).args(["env", "GOVERSION"]),
+-    )?;
+-    if found.trim() != wanted {
+-        return Err(Refusal(format!(
+-            "it is built with {wanted}, and {} is {}",
+-            go.display(),
+-            found.trim()
+-        )));
+-    }
+ 
+     let tags = fs::read_to_string(cargo.sources.join("omit-tags.txt"))?;
+     let tags = tags.split_whitespace().collect::<Vec<_>>().join(" ");
