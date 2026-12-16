@@ -1,11 +1,11 @@
 {
-  "version": "1.3.1",
+  "version": "1.3.2",
   "x86_64-linux": {
-    "url": "https://assets.lbkrs.com/github/release/longbridge-desktop/stable/longbridge-v1.3.1-g144cc32-linux-x86_64.deb",
-    "hash": "sha256-ycjXApIWsBw67f7hbmt4/bepLDG7gAp5iFgD3qZWqAk="
+    "url": "https://assets.lbkrs.com/github/release/longbridge-desktop/stable/longbridge-v1.3.2-g0f826e1-linux-x86_64.deb",
+    "hash": "sha256-2s2Ap5BJN8v87oE7JqxHn/W24qDTtNVdsy+vLxMhiUI="
   },
   "aarch64-darwin": {
-    "url": "https://assets.lbkrs.com/github/release/longbridge-desktop/stable/longbridge-v1.3.1-g144cc32-macos-aarch64.dmg",
-    "hash": "sha256-CZ2v5X8rtHiPlZm+rqw5niRXIIMzq2qV9V13CrdNfZA="
+    "url": "https://assets.lbkrs.com/github/release/longbridge-desktop/stable/longbridge-v1.3.2-g0f826e1-macos-aarch64.dmg",
+    "hash": "sha256-ItrRDslOmE8bfXsdz6Ktvjpbx62wbXMTwHwgX3qx0zA="
   }
 }
