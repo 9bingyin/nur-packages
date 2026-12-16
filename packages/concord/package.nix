@@ -30,13 +30,13 @@ rustPlatform.buildRustPackage (
   in
   {
     pname = "concord";
-    version = "0.1.0-unstable-2026-12-15";
+    version = "0.1.0-unstable-2026-12-16";
 
     src = fetchFromGitHub {
       owner = "concord-net";
       repo = "concord";
-      rev = "0b9ec3d6200428f03647bda4de7a534878021aa7";
-      hash = "sha256-aA1KndZnpXFmsSh1CThq13pdcBGmwDy/LfaO+O5UPnc=";
+      rev = "62ba5f98e7de41dc517dc0166fa4b15f241a26c4";
+      hash = "sha256-EZF4AE/n2ZgxDtv7wnlTFDZLFoImy+IpU0CGK7JcL1s=";
     };
 
     cargoHash = "sha256-3ZfAajPjzuE/MSh6f+NmDbclInLVYMdppEs8oF7A1B8=";
