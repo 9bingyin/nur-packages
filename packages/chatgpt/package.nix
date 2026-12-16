@@ -8,11 +8,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "chatgpt";
-  version = "26.1212.32238";
+  version = "26.1212.42035";
 
   src = fetchurl {
     url = "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-${finalAttrs.version}.zip";
-    hash = "sha256-VHgM51sc0u2GiRtnvLWcoDURIlgL7qTcRasZPDxf1sg=";
+    hash = "sha256-qi9puHPLd/tZIzJeTXSmiyxZ+sEfRFpumicFu5BnAFI=";
   };
 
   nativeBuildInputs = [
