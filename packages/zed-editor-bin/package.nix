@@ -7,11 +7,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "zed-editor-bin";
-  version = "1.32.0";
+  version = "1.33.0";
 
   src = fetchurl {
     url = "https://zed.dev/api/releases/stable/${finalAttrs.version}/Zed-aarch64.dmg";
-    hash = "sha256-k8NTSllHrTBk6mdv/rNnUOmDl7ByTJgZyKuwfbt86q4=";
+    hash = "sha256-XYBJfQRqgCubn0GKNaP/b/Mcy2kby7pDKKjwFo5iaTg=";
   };
 
   nativeBuildInputs = [ _7zz ];
