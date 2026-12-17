@@ -22,7 +22,7 @@ rustPlatform.buildRustPackage (
         inherit (finalAttrs) version src;
 
         modRoot = "crates/tsnet/go";
-        vendorHash = "sha256-SySLluvWbjzAybolUmPajVyBl/F9pY9f4w5VORhJxjo=";
+        vendorHash = "sha256-Cxk2tL5w8wgQqCCyhy5kWuO2R3P2SEAmh7zlefGlTQ0=";
         proxyVendor = true;
 
         env.GOTOOLCHAIN = "local";
@@ -30,16 +30,16 @@ rustPlatform.buildRustPackage (
   in
   {
     pname = "concord";
-    version = "0.1.0-unstable-2026-12-16";
+    version = "0.1.0-unstable-2026-12-17";
 
     src = fetchFromGitHub {
       owner = "concord-net";
       repo = "concord";
-      rev = "62ba5f98e7de41dc517dc0166fa4b15f241a26c4";
-      hash = "sha256-EZF4AE/n2ZgxDtv7wnlTFDZLFoImy+IpU0CGK7JcL1s=";
+      rev = "3eb1c48768551095ed85057169bfd1ab760c0261";
+      hash = "sha256-LgdaBqZktTzyqKACDKa33HnHEIhui1Jaq6+aZZwlaqs=";
     };
 
-    cargoHash = "sha256-3ZfAajPjzuE/MSh6f+NmDbclInLVYMdppEs8oF7A1B8=";
+    cargoHash = "sha256-Q/H23m9A+FbNHq5LrA3MANFLoIiZ+vtAxjTc61J1eO4=";
 
     # The check compares `go env GOVERSION` with go.mod's toolchain line. The library hash is taken from this build.
     patches = [ ./relax-go-toolchain.patch ];
