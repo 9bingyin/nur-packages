@@ -4,6 +4,7 @@
   fetchurl,
   _7zz,
   makeBinaryWrapper,
+  makeShellWrapper,
   autoPatchelfHook,
   patchelf,
   dpkg,
@@ -12,6 +13,7 @@
   libdrm,
   glib,
   libglvnd,
+  nix,
   pipewire,
   libpulseaudio,
   vulkan-loader,
@@ -58,6 +60,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     ++ lib.optionals isLinux [
       autoPatchelfHook
       dpkg
+      makeShellWrapper
       patchelf
       qt6.wrapQtAppsHook
     ];
@@ -129,8 +132,22 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     addAutoPatchelfSearchPath "$out/libexec/ladybird/lib"
     # ANGLE loads EGL after the GPU sandbox has restricted library access.
     patchelf --add-needed libEGL.so.1 "$out/libexec/ladybird/libexec/ladybird-gpu"
-    makeQtWrapper "$out/libexec/ladybird/bin/ladybird" "$out/bin/ladybird" \
+    # Ladybird's GPU sandbox allows EGL search directories, but NixOS driver
+    # dependencies live in separate store paths. See LadybirdBrowser/ladybird#15448.
+    makeShellWrapper "$out/libexec/ladybird/bin/ladybird" "$out/bin/ladybird" \
+      "''${qtWrapperArgs[@]}" \
       --prefix PATH : ${lib.makeBinPath [ xdg-utils ]} \
+      --suffix XDG_DATA_DIRS : "${libglvnd.driverLink}/share" \
+      --run '
+        if [[ -d ${libglvnd.driverLink} ]]; then
+          export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${libglvnd.driverLink}/share/glvnd/egl_vendor.d}"
+          while IFS= read -r path; do
+            if [[ -d "$path/lib" ]]; then
+              __EGL_VENDOR_LIBRARY_DIRS+=":$path/lib"
+            fi
+          done < <(${lib.getExe' nix "nix-store"} --store auto -qR ${libglvnd.driverLink})
+        fi
+      ' \
       --set-default FONTCONFIG_FILE "${fontsConf}" \
       --set-default LADYBIRD_SYSTEM_FFMPEG_LIBAVCODEC "${lib.getLib ffmpeg_9-headless}/lib/libavcodec.so" \
       --append-flag --certificate \
