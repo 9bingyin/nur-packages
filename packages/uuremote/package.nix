@@ -10,11 +10,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "uuremote";
-  version = "4.51.0";
+  version = "4.52.0";
 
   src = fetchurl {
     url = "https://a56.gdl.netease.com/uuyc_${finalAttrs.version}_nochannel.pkg";
-    hash = "sha256-wWpArLjQkW4Y2eGOC62oW3kyjIyzuJhl3C98O6RRmQc=";
+    hash = "sha256-quEZzNY8TJ2bbyS1O6EOaLclPWGYru8+eEoosGQVREE=";
   };
 
   nativeBuildInputs = [
