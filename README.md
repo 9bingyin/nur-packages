@@ -5,6 +5,8 @@
 ```nix
 {
   inputs.nur-9bingyin.url = "github:9bingyin/nur-packages";
+  # Or use FlakeHub:
+  # inputs.nur-9bingyin.url = "https://flakehub.com/f/9bingyin/nur-packages/0";
 }
 ```
 
