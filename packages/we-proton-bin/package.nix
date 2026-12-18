@@ -7,14 +7,14 @@ mkProtonBinDerivation (finalAttrs: {
   steamDisplayName = "WE-Proton";
 
   pname = "we-proton-bin";
-  version = "we-proton-ge11-14-34";
+  version = "we-proton-ge11-14-35";
 
   variants = {
     "x86_64-linux" = {
       toolName = finalAttrs.version;
       src = fetchzip {
         url = "https://github.com/SHORiN-KiWATA/we-proton/releases/download/${finalAttrs.version}/${finalAttrs.version}.tar.xz";
-        hash = "sha256-cxQxm1gmDZ8zPv3Nq2fW+rgLxANEcyMVvY4apZltQFw=";
+        hash = "sha256-KE2vPIqUnzkYNZ/dFRQeseTZ6Z1tYX1WQRjkGiaGvck=";
       };
     };
   };
