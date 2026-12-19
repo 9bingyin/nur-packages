@@ -30,13 +30,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "tailremote";
-  version = "2.3.0";
+  version = "2.3.1";
 
   src = fetchFromGitHub {
     owner = "LewisOrton";
     repo = "tailremote";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-lt0wsZfiGk+h3XGplir8SryqoZTtj0ILFNCxUnJQo6M=";
+    hash = "sha256-3QBLSmtpSFNz5UcixPKcr85uCb72fIG/7blwOi5KmSw=";
   };
 
   strictDeps = true;
@@ -149,13 +149,10 @@ stdenv.mkDerivation (finalAttrs: {
   nativeInstallCheckInputs = [ versionCheckHook ];
   doInstallCheck = true;
 
-  passthru.updateScript = nix-update-script {
-    # v2.3.1 is a macOS-only hotfix.
-    extraArgs = [ ''--version-regex=^v(?!2\.3\.1$)([0-9]+\.[0-9]+\.[0-9]+)$'' ];
-  };
+  passthru.updateScript = nix-update-script { };
 
   meta = {
-    description = "Remote desktop host for Hyprland over Tailscale or LAN";
+    description = "Pure-C11 remote desktop host for Hyprland, Omarchy & Wayland over Tailscale";
     homepage = "https://tailremote.com";
     changelog = "https://github.com/LewisOrton/tailremote/releases/tag/v${finalAttrs.version}";
     license = lib.licenses.agpl3Only;
