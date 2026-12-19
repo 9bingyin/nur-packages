@@ -2,6 +2,7 @@
   lib,
   stdenv,
   fetchFromGitHub,
+  addDriverRunpath,
   cairo,
   cmake,
   coreutils,
@@ -10,6 +11,7 @@
   glib,
   libgbm,
   libva,
+  libxkbcommon,
   makeBinaryWrapper,
   ninja,
   nix-update-script,
@@ -28,13 +30,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "tailremote";
-  version = "2.2.0";
+  version = "2.3.0";
 
   src = fetchFromGitHub {
     owner = "LewisOrton";
     repo = "tailremote";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-mvMslrXWk2i3kBfrKVyVNoIr88cmDOXGZaYnZgU+reE=";
+    hash = "sha256-lt0wsZfiGk+h3XGplir8SryqoZTtj0ILFNCxUnJQo6M=";
   };
 
   strictDeps = true;
@@ -72,6 +74,14 @@ stdenv.mkDerivation (finalAttrs: {
   postPatch = ''
     substituteInPlace linux/src/main.c \
       --replace-fail /usr/share/tailremote/web "$out/share/tailremote/web"
+    # The NixOS system profile resolves into the root-owned, sticky Nix store (1775).
+    substituteInPlace linux/src/tr_tailscale.c \
+      --replace-fail /usr/bin/tailscale /run/current-system/sw/bin/tailscale \
+      --replace-fail '|| (st.st_mode & 0022) != 0) {' \
+        '|| ((st.st_mode & 0022) != 0 && !(strcmp(dir, "${builtins.storeDir}") == 0 && (st.st_mode & 07777) == 01775))) {'
+    # The sandbox's /tmp does not satisfy the cache directory permission check.
+    substituteInPlace linux/tests/test_wol.c \
+      --replace-fail /tmp/tr_test_wol_cache_ /tmp/tr_test_wol/cache_
     # The proc tests put only /usr/bin and /bin on PATH. mv lives in coreutils.
     substituteInPlace linux/tests/test_proc.c \
       --replace-fail 'char path_env[256];' 'char path_env[1024];' \
@@ -97,6 +107,7 @@ stdenv.mkDerivation (finalAttrs: {
     install -Dm755 "$src/linux/packaging/waybar-tailremote.sh" \
       "$out/share/tailremote/waybar-tailremote.sh"
     substituteInPlace "$out/share/tailremote/waybar-tailremote.sh" \
+      --replace-fail 'tr -d' '${coreutils}/bin/tr -d' \
       --replace-fail 'curl -fsS' '${lib.getExe curl} -fsS'
 
     mkdir -p "$out/share/tailremote/web"
@@ -116,8 +127,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  # These are dlopen() sonames, not DT_NEEDED. Hyprland, Tailscale, and
-  # notify-send stay on PATH, matching the upstream optional dependencies.
+  # These libraries are loaded with dlopen(), including NVENC from the system driver.
   postFixup = ''
     wrapProgram "$out/bin/tailremote" \
       --prefix LD_LIBRARY_PATH : ${
@@ -127,19 +137,25 @@ stdenv.mkDerivation (finalAttrs: {
           glib
           libgbm
           libva
+          libxkbcommon
           pango
+          wayland
         ]
       } \
+      --suffix LD_LIBRARY_PATH : ${addDriverRunpath.driverLink}/lib \
       --suffix PATH : ${lib.makeBinPath [ wl-clipboard ]}
   '';
 
   nativeInstallCheckInputs = [ versionCheckHook ];
   doInstallCheck = true;
 
-  passthru.updateScript = nix-update-script { };
+  passthru.updateScript = nix-update-script {
+    # v2.3.1 is a macOS-only hotfix.
+    extraArgs = [ ''--version-regex=^v(?!2\.3\.1$)([0-9]+\.[0-9]+\.[0-9]+)$'' ];
+  };
 
   meta = {
-    description = "Pure-C11 remote desktop host for Hyprland, Omarchy & Wayland over Tailscale";
+    description = "Remote desktop host for Hyprland over Tailscale or LAN";
     homepage = "https://tailremote.com";
     changelog = "https://github.com/LewisOrton/tailremote/releases/tag/v${finalAttrs.version}";
     license = lib.licenses.agpl3Only;
