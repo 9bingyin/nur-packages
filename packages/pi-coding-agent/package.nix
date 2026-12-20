@@ -1,6 +1,9 @@
 {
   lib,
+  stdenv,
   buildNpmPackage,
+  bun,
+  libxcb,
   fetchurl,
   nix-update-script,
   versionCheckHook,
@@ -9,6 +12,10 @@
   fd,
   makeBinaryWrapper,
 }:
+let
+  inherit (stdenv.hostPlatform.node) platform arch;
+  target = "${platform}-${arch}";
+in
 buildNpmPackage (finalAttrs: {
   pname = "pi-coding-agent";
   version = "1.10.0";
@@ -22,76 +29,57 @@ buildNpmPackage (finalAttrs: {
 
   npmDepsHash = "sha256-Y9cQ9Ow4hC/nY7fxpDziEPU3BNVZXsWXYHvYQGI7X30=";
 
-  npmWorkspace = "packages/coding-agent";
-
   # Skip native module rebuild for unneeded workspaces (e.g. canvas from web-ui)
   npmRebuildFlags = [ "--ignore-scripts" ];
 
   nativeBuildInputs = [
+    bun
     makeBinaryWrapper
   ];
 
-  # We pin jiti's transpile cache to a persistent dir.
-  # The default tmpdir() that jiti uses is wiped by nix shell on each session
-  # resulting in a cold recompile each time.
+  buildInputs = lib.optionals stdenv.hostPlatform.isLinux [ libxcb ];
+
+  # Stripping removes the JavaScript bundle embedded by Bun.
+  dontStrip = true;
+
   postPatch = ''
-    substituteInPlace packages/coding-agent/src/core/extensions/loader.ts \
-      --replace-fail 'moduleCache: false,' 'moduleCache: false, fsCache: process.env.JITI_FS_CACHE !== "false" && path.join(process.env.XDG_CACHE_HOME || path.join(require("node:os").homedir(), ".cache"), "pi", "jiti"),'
+    # Reuse the Nix-provided Bun instead of downloading a target runtime.
+    substituteInPlace scripts/build-binaries.sh \
+      --replace-fail '--target="$bun_target"' '--target=bun --minify --sourcemap --bytecode --format=esm'
+  ''
+  + lib.optionalString stdenv.hostPlatform.isDarwin ''
+    substituteInPlace packages/tui/native/darwin/build.sh \
+      --replace-fail 'build x64 x86_64-apple-macos10.15' ""
   '';
 
-  # Build workspace dependencies in order, then the coding-agent, using the
-  # model catalog in the release tarball instead of fetching it during build.
   buildPhase = ''
     runHook preBuild
 
-    npm run build:offline
+    bash packages/tui/native/${platform}/build.sh
+    bash scripts/build-binaries.sh --skip-install --offline-model-data \
+      --platform ${target} --out "$PWD/binaries"
 
     runHook postBuild
   '';
 
-  dontNpmPrune = true;
+  installPhase = ''
+    runHook preInstall
 
-  preInstall = ''
-    npm prune --omit=dev --no-save
-  '';
+    mkdir -p "$out/libexec"
+    mv binaries/${target} "$out/libexec/pi"
+    # Bun already embeds the source maps in the executable.
+    rm -f "$out/libexec/pi/"*.map
 
-  # npm workspace symlinks in the output point into packages/ and apps/ which
-  # don't exist there. Replace runtime deps with built content and
-  # delete the rest.
-  postInstall = ''
-    local nm="$out/lib/node_modules/pi-monorepo/node_modules"
-
-    # Replace workspace deps needed at runtime with real copies
-    for ws in @earendil-works/chord:packages/chord \
-              @earendil-works/pi-ai:packages/ai \
-              @earendil-works/pi-agent-core:packages/agent \
-              @earendil-works/pi-codemode:packages/codemode \
-              @earendil-works/pi-durable:packages/durable \
-              @earendil-works/pi-env:packages/env \
-              @earendil-works/pi-mcp:packages/mcp \
-              @earendil-works/pi-schema:packages/schema \
-              @earendil-works/pi-telemetry:packages/telemetry \
-              @earendil-works/pi-tui:packages/tui; do
-      IFS=: read -r pkg src <<< "$ws"
-      rm "$nm/$pkg"
-      cp -r "$src" "$nm/$pkg"
-    done
-
-    # Delete remaining workspace symlinks
-    find "$nm" -type l \( -lname '*/packages/*' -o -lname '*/apps/*' \) -delete
-
-    # Clean up now-dangling .bin symlinks
-    find "$nm/.bin" -xtype l -delete
-  '';
-
-  postFixup = ''
-    wrapProgram $out/bin/pi --prefix PATH : ${
-      lib.makeBinPath [
-        ripgrep
-        fd
-      ]
-    } \
+    makeBinaryWrapper "$out/libexec/pi/pi" "$out/bin/pi" \
+      --prefix PATH : ${
+        lib.makeBinPath [
+          ripgrep
+          fd
+        ]
+      } \
       --set-default PI_SKIP_VERSION_CHECK 1
+
+    runHook postInstall
   '';
 
   doInstallCheck = true;
@@ -100,7 +88,6 @@ buildNpmPackage (finalAttrs: {
     versionCheckHook
   ];
   versionCheckKeepEnvironment = [ "HOME" ];
-  versionCheckProgram = "${placeholder "out"}/bin/pi";
   versionCheckProgramArg = "--version";
 
   passthru.updateScript = nix-update-script { };
@@ -111,6 +98,11 @@ buildNpmPackage (finalAttrs: {
     downloadPage = "https://github.com/earendil-works/pi/releases";
     changelog = "https://github.com/earendil-works/pi/blob/v${finalAttrs.version}/packages/coding-agent/CHANGELOG.md";
     license = lib.licenses.mit;
+    sourceProvenance = with lib.sourceTypes; [
+      fromSource
+      binaryNativeCode
+      binaryBytecode
+    ];
     maintainers = [ lib.maintainers._9bingyin ];
     mainProgram = "pi";
     platforms = lib.intersectLists (lib.platforms.linux ++ lib.platforms.darwin) (
