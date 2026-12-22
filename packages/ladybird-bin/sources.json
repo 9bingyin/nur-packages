@@ -1,15 +1,15 @@
 {
-  "version": "2026.51.1",
+  "version": "2026.51.2",
   "x86_64-linux": {
-    "url": "https://apt.ladybird.org/pool/main/l/ladybird/ladybird_2026.51.1-1~ubuntu26.04_amd64.deb",
-    "hash": "sha256-hSMZT12HFez1MrlxdJLAFHp/fzWuXdH/HPmMVl4VK6I="
+    "url": "https://apt.ladybird.org/pool/main/l/ladybird/ladybird_2026.51.2-1~ubuntu26.04_amd64.deb",
+    "hash": "sha256-9WrWX/oU34WvfPK3uTwHiZbvG3v+kApeej/1W14FRh0="
   },
   "aarch64-linux": {
-    "url": "https://apt.ladybird.org/pool/main/l/ladybird/ladybird_2026.51.1-1~ubuntu26.04_arm64.deb",
-    "hash": "sha256-nSERJ5/SXSWf0IRBOWxxSZTvWLRlx1ooKibGJ+uBkF4="
+    "url": "https://apt.ladybird.org/pool/main/l/ladybird/ladybird_2026.51.2-1~ubuntu26.04_arm64.deb",
+    "hash": "sha256-YpjX8TO2vTgAALX3xGaGJOB1xbG8sDDeLg9wORMT6L0="
   },
   "aarch64-darwin": {
-    "url": "https://download.ladybird.org/macos/2026.51.1/ladybird-2026.51.1-macOS-arm64.dmg",
-    "hash": "sha256-eng0sV6gsvZcm+JnmfWA79rl1is2LUW8+VaVqUlhKwk="
+    "url": "https://download.ladybird.org/macos/2026.51.2/ladybird-2026.51.2-macOS-arm64.dmg",
+    "hash": "sha256-+gCwTSrX8YxbvI4fcl4y4Xppy8k8KRz8nVxxcUturkM="
   }
 }
