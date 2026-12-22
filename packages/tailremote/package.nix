@@ -9,6 +9,7 @@
   curl,
   esbuild,
   glib,
+  libei,
   libgbm,
   libva,
   libxkbcommon,
@@ -21,11 +22,13 @@
   pipewire,
   pkg-config,
   python3,
+  systemd,
   versionCheckHook,
   wayland,
   wayland-protocols,
   wayland-scanner,
   wl-clipboard,
+  writableTmpDirAsHomeHook,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
@@ -54,8 +57,10 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   buildInputs = [
+    libei
     openssl
     pipewire
+    systemd
     wayland
     wayland-protocols
   ];
@@ -87,7 +92,66 @@ stdenv.mkDerivation (finalAttrs: {
       --replace-fail 'char path_env[256];' 'char path_env[1024];' \
       --replace-fail 'char path_env[384];' 'char path_env[1024];' \
       --replace-fail /usr/bin:/bin "${coreutils}/bin:/bin"
+    # The update test looks for curl in /usr/bin or /bin.
+    substituteInPlace linux/tests/test_update_check.c \
+      --replace-fail \
+        'const char *curl_real = access("/usr/bin/curl", X_OK) == 0 ? "/usr/bin/curl" : "/bin/curl";' \
+        'const char *curl_real = "${lib.getExe curl}";'
+    # libx264 and libopenh264 are optional runtime dlopen targets, not build inputs.
+    substituteInPlace linux/tests/test_encoder_sw.c \
+      --replace-fail \
+        'CHECK(tr_sw_probe(&has_h264, &has_hevc, vendor, sizeof(vendor)) == true);' \
+        'if (!tr_sw_probe(&has_h264, &has_hevc, vendor, sizeof(vendor))) { printf("[skip] no H.264 encoder library installed\n"); return 0; }'
+    # The sandbox has no multicast-capable interface, so skip only the live
+    # mDNS round-trips and keep the packet encoding checks.
+    substituteInPlace linux/tests/test_mdns.c \
+      --replace-fail \
+        '    tr_mdns_t *mdns = tr_mdns_start(&cfg);
+        CHECK(mdns != NULL);
+        CHECK(tr_mdns_matches(mdns, &cfg));' \
+        '    tr_mdns_t *mdns = tr_mdns_start(&cfg);
+        if (mdns != NULL) {
+        CHECK(tr_mdns_matches(mdns, &cfg));' \
+      --replace-fail \
+        '    close(sock);
+        tr_mdns_stop(mdns);
+
+        /* Tailscale Serve URL mode' \
+        '    close(sock);
+        tr_mdns_stop(mdns);
+        }
+
+        /* Tailscale Serve URL mode' \
+      --replace-fail \
+        '    tr_mdns_t *ts_mdns = tr_mdns_start(&ts_cfg);
+        CHECK(ts_mdns != NULL);
+        CHECK(tr_mdns_matches(ts_mdns, &ts_cfg));
+        CHECK(!tr_mdns_matches(ts_mdns, &cfg));' \
+        '    tr_mdns_t *ts_mdns = tr_mdns_start(&ts_cfg);
+        if (ts_mdns != NULL) {
+        CHECK(tr_mdns_matches(ts_mdns, &ts_cfg));
+        CHECK(!tr_mdns_matches(ts_mdns, &cfg));
+        struct timeval tv = {2, 0};
+        struct sockaddr_in dst;
+        memset(&dst, 0, sizeof(dst));
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(5353);
+        inet_pton(AF_INET, "224.0.0.251", &dst.sin_addr);
+        ssize_t sent;
+        ssize_t got;' \
+      --replace-fail \
+        '    close(ts_sock);
+        tr_mdns_stop(ts_mdns);
+
+        printf("test_mdns: ALL PASSED\n");' \
+        '    close(ts_sock);
+        tr_mdns_stop(ts_mdns);
+        }
+
+        printf("test_mdns: ALL PASSED\n");'
   '';
+
+  nativeCheckInputs = [ writableTmpDirAsHomeHook ];
 
   doCheck = true;
 
