@@ -9,11 +9,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "vorssaint-bin";
-  version = "3.4.6";
+  version = "3.4.7";
 
   src = fetchurl {
     url = "https://github.com/vorssaint/vorssaint-utils/releases/download/v${finalAttrs.version}/Vorssaint-${finalAttrs.version}.dmg";
-    hash = "sha256-OK3N/XaFAs8UuSbv9zxb4bjEG1wAjvnwzghiBPhhad4=";
+    hash = "sha256-28i7wtm61ArqSUMuh2JaIrnYI0i3fDNl6qHkEnGZBSM=";
   };
 
   sourceRoot = ".";
