@@ -39,13 +39,13 @@ let
 in
 buildGoModule (finalAttrs: {
   pname = "motty";
-  version = "0.5.0";
+  version = "0.5.1";
 
   src = fetchFromGitHub {
     owner = "t8y2";
     repo = "motty";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-p4hGKQngLXV5y463U06E4cv5Uuc6COqiewgRwW8vGAk=";
+    hash = "sha256-qDJMI0eloVyWjisAqOj2UCGg5Eim0FSdI6wv+Ex9QNE=";
   };
 
   vendorHash = "sha256-X5Kj+vE0NeMqwO70DGq3L2EMf+hk95B1Vip4p4a/wNc=";
