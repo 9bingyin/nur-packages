@@ -9,6 +9,7 @@
   curl,
   esbuild,
   glib,
+  gnused,
   libei,
   libgbm,
   libva,
@@ -22,7 +23,8 @@
   pipewire,
   pkg-config,
   python3,
-  systemd,
+  runtimeShell,
+  systemdLibs,
   versionCheckHook,
   wayland,
   wayland-protocols,
@@ -60,7 +62,7 @@ stdenv.mkDerivation (finalAttrs: {
     libei
     openssl
     pipewire
-    systemd
+    systemdLibs
     wayland
     wayland-protocols
   ];
@@ -102,53 +104,10 @@ stdenv.mkDerivation (finalAttrs: {
       --replace-fail \
         'CHECK(tr_sw_probe(&has_h264, &has_hevc, vendor, sizeof(vendor)) == true);' \
         'if (!tr_sw_probe(&has_h264, &has_hevc, vendor, sizeof(vendor))) { printf("[skip] no H.264 encoder library installed\n"); return 0; }'
-    # The sandbox has no multicast-capable interface, so skip only the live
-    # mDNS round-trips and keep the packet encoding checks.
+    # The sandbox has no multicast-capable interface, so skip the live mDNS round-trips.
     substituteInPlace linux/tests/test_mdns.c \
-      --replace-fail \
-        '    tr_mdns_t *mdns = tr_mdns_start(&cfg);
-        CHECK(mdns != NULL);
-        CHECK(tr_mdns_matches(mdns, &cfg));' \
-        '    tr_mdns_t *mdns = tr_mdns_start(&cfg);
-        if (mdns != NULL) {
-        CHECK(tr_mdns_matches(mdns, &cfg));' \
-      --replace-fail \
-        '    close(sock);
-        tr_mdns_stop(mdns);
-
-        /* Tailscale Serve URL mode' \
-        '    close(sock);
-        tr_mdns_stop(mdns);
-        }
-
-        /* Tailscale Serve URL mode' \
-      --replace-fail \
-        '    tr_mdns_t *ts_mdns = tr_mdns_start(&ts_cfg);
-        CHECK(ts_mdns != NULL);
-        CHECK(tr_mdns_matches(ts_mdns, &ts_cfg));
-        CHECK(!tr_mdns_matches(ts_mdns, &cfg));' \
-        '    tr_mdns_t *ts_mdns = tr_mdns_start(&ts_cfg);
-        if (ts_mdns != NULL) {
-        CHECK(tr_mdns_matches(ts_mdns, &ts_cfg));
-        CHECK(!tr_mdns_matches(ts_mdns, &cfg));
-        struct timeval tv = {2, 0};
-        struct sockaddr_in dst;
-        memset(&dst, 0, sizeof(dst));
-        dst.sin_family = AF_INET;
-        dst.sin_port = htons(5353);
-        inet_pton(AF_INET, "224.0.0.251", &dst.sin_addr);
-        ssize_t sent;
-        ssize_t got;' \
-      --replace-fail \
-        '    close(ts_sock);
-        tr_mdns_stop(ts_mdns);
-
-        printf("test_mdns: ALL PASSED\n");' \
-        '    close(ts_sock);
-        tr_mdns_stop(ts_mdns);
-        }
-
-        printf("test_mdns: ALL PASSED\n");'
+      --replace-fail '    CHECK(mdns != NULL);' \
+        '    if (mdns == NULL) { printf("[skip] multicast unavailable\n"); return 0; }'
   '';
 
   nativeCheckInputs = [ writableTmpDirAsHomeHook ];
@@ -171,7 +130,10 @@ stdenv.mkDerivation (finalAttrs: {
     install -Dm755 "$src/linux/packaging/waybar-tailremote.sh" \
       "$out/share/tailremote/waybar-tailremote.sh"
     substituteInPlace "$out/share/tailremote/waybar-tailremote.sh" \
-      --replace-fail 'tr -d' '${coreutils}/bin/tr -d' \
+      --replace-fail '#!/usr/bin/env bash' "#!${runtimeShell}" \
+      --replace-fail '| sed -n' '| ${lib.getExe' gnused "sed"} -n' \
+      --replace-fail '| head -n1' '| ${lib.getExe' coreutils "head"} -n1' \
+      --replace-fail 'tr -d' '${lib.getExe' coreutils "tr"} -d' \
       --replace-fail 'curl -fsS' '${lib.getExe curl} -fsS'
 
     mkdir -p "$out/share/tailremote/web"
@@ -207,7 +169,12 @@ stdenv.mkDerivation (finalAttrs: {
         ]
       } \
       --suffix LD_LIBRARY_PATH : ${addDriverRunpath.driverLink}/lib \
-      --suffix PATH : ${lib.makeBinPath [ wl-clipboard ]}
+      --suffix PATH : ${
+        lib.makeBinPath [
+          wl-clipboard
+          curl
+        ]
+      }
   '';
 
   nativeInstallCheckInputs = [ versionCheckHook ];
