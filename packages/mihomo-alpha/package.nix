@@ -6,16 +6,16 @@
 }:
 buildGoModule rec {
   pname = "mihomo-alpha";
-  version = "1.19.35-unstable-2026-12-22";
+  version = "1.19.35-unstable-2026-12-23";
 
   src = fetchFromGitHub {
     owner = "MetaCubeX";
     repo = "mihomo";
-    rev = "90a5d27ba8bba97c3d06f97dd5b9c46402abd5f6";
-    hash = "sha256-j9UukR5izlpHqLRiII19hcGEXDwAyVhp80z3lRtmG2k=";
+    rev = "62ccbcfdeb1bf3fb73129ddc62b9ada4c8781603";
+    hash = "sha256-JQrCEDUdbhm9TDKY7rpQwta9+6inAO83+SW6tm3Ajis=";
   };
 
-  vendorHash = "sha256-9or0dFWTI5HRUQAx0Yok+u/BbIdPONvO8qvrdOQCysU=";
+  vendorHash = "sha256-xNTn9lnE/BKkKI1622xT9ojTM7QeLEz2gX6skaJaTAI=";
 
   excludedPackages = [ "./test" ];
 
