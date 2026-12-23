@@ -9,11 +9,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "tinycast-bin";
-  version = "0.22.0";
+  version = "0.23.0";
 
   src = fetchurl {
     url = "https://github.com/abue-ammar/tinycast/releases/download/v${finalAttrs.version}/Tinycast-${finalAttrs.version}.dmg";
-    hash = "sha256-76VVdfGuPdgNfb9aznvxAwPuOxoQAa3ooCySWKLCIvg=";
+    hash = "sha256-xWLsiLf3Rd6QDEImcgd2jGbgJmzbbHNX6soIj71sAP0=";
   };
 
   sourceRoot = ".";
