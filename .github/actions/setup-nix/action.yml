@@ -7,6 +7,20 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Enable ZRAM
+      if: runner.os == 'Linux' && inputs.limit_build_concurrency == 'true'
+      shell: bash
+      continue-on-error: true
+      run: |
+        if ! sudo modprobe zram; then
+          sudo apt-get update -qq
+          sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+          sudo modprobe zram
+        fi
+        dev=$(sudo zramctl --find --algorithm zstd --size 8G)
+        sudo mkswap "$dev"
+        sudo swapon --priority 100 "$dev"
+        swapon --show
     - name: Disk Cleanup
       uses: wimpysworld/nothing-but-nix@b2574ec1cf1462bee0a34de0fb6ff11ad3c43cb2 # v12
       with:

@@ -6,16 +6,16 @@
 }:
 buildGoModule rec {
   pname = "forge";
-  version = "0.11.0";
+  version = "0.12.0";
 
   src = fetchFromGitHub {
     owner = "git-pkgs";
     repo = "forge";
     rev = "v${version}";
-    hash = "sha256-CrUwxTcDyMOcimIh5xya70F3pNe5qRkykQ/lSjW5tes=";
+    hash = "sha256-vTnZ7UoIBD6obKN5CqOvwgT/qmPtta/d+UoDAszPbiM=";
   };
 
-  vendorHash = "sha256-yhoG6qRZ5v+lHzArb3GKjK95ZT/hqCYI1xrgs6hNf48=";
+  vendorHash = "sha256-Oel6CSR+X5rtgv1+BbtO5P3eIKTQ0/YQcnVjufxUzVI=";
 
   subPackages = [ "cmd/forge" ];
 
