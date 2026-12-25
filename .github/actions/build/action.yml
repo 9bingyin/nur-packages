@@ -15,6 +15,7 @@ runs:
         SYSTEM: ${{ inputs.system }}
       run: |
         set -euo pipefail
+        source .github/scripts/monitor.sh
         nix shell --print-build-logs --inputs-from . nixpkgs#nix-fast-build --command \
           nix-fast-build \
           --flake "path:${GITHUB_WORKSPACE}#packages.${SYSTEM}" \
