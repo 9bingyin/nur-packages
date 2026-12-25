@@ -18,16 +18,16 @@ let
 in
 buildNpmPackage (finalAttrs: {
   pname = "pi-coding-agent";
-  version = "1.11.0";
+  version = "1.12.0";
 
   # The provider model catalog (packages/ai/src/providers/data/) is gitignored
   # upstream, but included in the release tarball unlike the Git tag archive.
   src = fetchurl {
     url = "https://github.com/earendil-works/pi/releases/download/v${finalAttrs.version}/pi-${finalAttrs.version}-source.tar.gz";
-    hash = "sha256-dPKYepYcmuYx8i0dc57srY8wkdpm5q7kTrluPIzgk3Q=";
+    hash = "sha256-/RHHgoCtycLAbkwBPnY5xZjUzI6aJgwlFgwpTntkaJ0=";
   };
 
-  npmDepsHash = "sha256-ehyKZrAkc15DEhNZhLSx3PkvmBmXBFTxPlAeWEX9iX8=";
+  npmDepsHash = "sha256-JWqS+tRJQpaG5Jnb2+8ECpWKoDSmLWl4WOYA3ngzqqQ=";
 
   # Skip native module rebuild for unneeded workspaces (e.g. canvas from web-ui)
   npmRebuildFlags = [ "--ignore-scripts" ];
