@@ -28,18 +28,18 @@ if [[ $rev == "$current_rev" ]]; then
   exit 0
 fi
 
-cargo_version=$(curl -fsSL --max-time 30 -A "$user_agent" \
-  "https://raw.githubusercontent.com/$repo/$rev/Cargo.toml" |
-  awk '
-    $0 == "[workspace.package]" { found = 1; next }
-    found && /^\[/ { exit }
-    found && /^version = "/ {
-      if (match($0, /"[^"]+"/)) {
-        print substr($0, RSTART + 1, RLENGTH - 2)
-      }
-      exit
+cargo_toml=$(curl -fsSL --max-time 30 -A "$user_agent" \
+  "https://raw.githubusercontent.com/$repo/$rev/Cargo.toml")
+cargo_version=$(awk '
+  $0 == "[workspace.package]" { found = 1; next }
+  found && /^\[/ { exit }
+  found && /^version = "/ {
+    if (match($0, /"[^"]+"/)) {
+      print substr($0, RSTART + 1, RLENGTH - 2)
     }
-  ')
+    exit
+  }
+' <<<"$cargo_toml")
 if [[ ! $cargo_version =~ ^[0-9]+([.][0-9]+)+$ ]]; then
   echo "Cargo.toml has no usable workspace version" >&2
   exit 1

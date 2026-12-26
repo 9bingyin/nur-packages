@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   mkdirSync,
+  mkdtempDisposableSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,11 +11,8 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { YAML } from 'bun'
 import {
-  commandForUpdate,
-  FLAKE_PREFETCH_HOOK,
   filesAllowed,
   parseUpdateScripts,
-  pythonPathWithHook,
   rewritePath,
   updateTitle,
   versionAccepted,
@@ -138,6 +136,85 @@ describe('parseUpdateScripts', () => {
   })
 })
 
+test.each(['dirty', 'locked'])(
+  'isolates the next package after a failed update leaves a %s worktree',
+  async (state) => {
+    using temp = mkdtempDisposableSync(join(tmpdir(), 'update-isolation-'))
+    const cwd = temp.path
+    const git = (...args: string[]) => Bun.$`git ${args}`.cwd(cwd).quiet()
+    await git('init', '-b', 'main')
+    await git('remote', 'add', 'origin', '.')
+    writeFileSync(join(cwd, '.gitignore'), 'ignored\n')
+    writeFileSync(join(cwd, 'tracked'), 'base')
+    await git('add', '.')
+    await git(
+      '-c',
+      'user.name=bot',
+      '-c',
+      'user.email=bot@example.com',
+      'commit',
+      '-m',
+      'base',
+    )
+    writeFileSync(join(cwd, 'tracked'), 'local')
+    writeFileSync(
+      join(cwd, 'nix'),
+      `#!/bin/sh
+printf '%s' '{"first":{"argv":[{"path":"update-test"}]},"second":{"argv":[{"path":"update-test"}]}}'
+`,
+      { mode: 0o755 },
+    )
+    writeFileSync(
+      join(cwd, 'update-test'),
+      `#!/bin/sh
+set -eu
+if [ "$UPDATE_NIX_ATTR_PATH" = first ]; then
+  pwd > "$TEST_DIR/first"
+  echo changed > tracked
+  git add tracked
+  touch ignored untracked
+  if [ "$TEST_STATE" = locked ]; then
+    touch "$(git rev-parse --git-path index.lock)"
+  fi
+  exit 1
+fi
+if [ "$TEST_STATE" = dirty ]; then
+  test "$(pwd)" = "$(cat "$TEST_DIR/first")"
+fi
+test ! -e "$(git rev-parse --git-path index.lock)"
+test "$(cat tracked)" = base
+test ! -e ignored
+test ! -e untracked
+`,
+      { mode: 0o755 },
+    )
+    const result = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, 'package-update.ts')],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          BASE_BRANCH: 'main',
+          BOT_NAME: 'bot',
+          GH_TOKEN: 'test-token',
+          GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
+          PATH: `${cwd}${delimiter}${process.env.PATH}`,
+          SYSTEM: 'x86_64-linux',
+          TEST_DIR: cwd,
+          TEST_STATE: state,
+        },
+      },
+    )
+    expect(result.exitCode).toBe(1)
+    expect(result.stdout.toString()).toContain('second is already up to date')
+    expect(readFileSync(join(cwd, 'summary'), 'utf8')).toContain('Failures: 1')
+    expect(readFileSync(join(cwd, 'tracked'), 'utf8')).toBe('local')
+    expect(
+      (await git('worktree', 'list')).text().trim().split('\n'),
+    ).toHaveLength(1)
+  },
+)
+
 describe('Nix logs', () => {
   test.each([0, 9])(
     'keeps logs visible when realisation exits %i',
@@ -149,6 +226,7 @@ describe('Nix logs', () => {
         const commands = {
           git: `#!/bin/sh
 case "$*" in
+  'worktree add '*) mkdir "$4" ;;
   *rev-parse*) echo base ;;
   *"diff --raw"*) printf ':100644 100644 0000000 1111111 M\\0packages/test/package.nix\\0' ;;
   fetch*refs/heads/*) exit 1 ;;
@@ -219,44 +297,4 @@ exit ${exitCode}
       }
     },
   )
-})
-
-describe('flake prefetch hook', () => {
-  test('puts the hook ahead of an existing PYTHONPATH', () => {
-    expect(pythonPathWithHook(undefined, '/tmp/hook')).toBe('/tmp/hook')
-    expect(pythonPathWithHook('', '/tmp/hook')).toBe('/tmp/hook')
-    expect(pythonPathWithHook('/already', '/tmp/hook')).toBe(
-      `/tmp/hook${delimiter}/already`,
-    )
-  })
-
-  test('prefetches a missing flake store path before nix-update reads it', () => {
-    expect(FLAKE_PREFETCH_HOOK).toContain(
-      '["nix", "flake", "prefetch", "--json", import_path]',
-    )
-    expect(FLAKE_PREFETCH_HOOK).toContain('storePath')
-    expect(FLAKE_PREFETCH_HOOK).toContain('get_flake_store_path')
-  })
-})
-
-describe('commandForUpdate', () => {
-  test('adds flake mode for nix-update 1.16', () => {
-    expect(
-      commandForUpdate([
-        '/nix/store/nix-update/bin/nix-update',
-        '--version-regex=^v(.+)$',
-      ]),
-    ).toEqual([
-      '/nix/store/nix-update/bin/nix-update',
-      '--version-regex=^v(.+)$',
-      '--flake',
-    ])
-  })
-
-  test('leaves an explicit flake flag in place', () => {
-    expect(commandForUpdate(['nix-update', '--flake'])).toEqual([
-      'nix-update',
-      '--flake',
-    ])
-  })
 })
