@@ -10,6 +10,7 @@
   esbuild,
   glib,
   gnused,
+  libdrm,
   libei,
   libgbm,
   libva,
@@ -19,12 +20,14 @@
   nix-update-script,
   nodejs,
   openssl,
+  pam,
   pango,
   pipewire,
   pkg-config,
   python3,
   runtimeShell,
   systemdLibs,
+  terser,
   versionCheckHook,
   wayland,
   wayland-protocols,
@@ -55,12 +58,15 @@ stdenv.mkDerivation (finalAttrs: {
     nodejs
     pkg-config
     python3
+    terser
     wayland-scanner
   ];
 
   buildInputs = [
+    libdrm
     libei
     openssl
+    pam
     pipewire
     systemdLibs
     wayland
@@ -79,6 +85,8 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   postPatch = ''
+    substituteInPlace scripts/minify-web.py \
+      --replace-fail 'version = "5.44.1"' 'version = "${terser.version}"'
     substituteInPlace linux/src/main.c \
       --replace-fail /usr/share/tailremote/web "$out/share/tailremote/web"
     # The NixOS system profile resolves into the root-owned, sticky Nix store (1775).
@@ -94,8 +102,9 @@ stdenv.mkDerivation (finalAttrs: {
       --replace-fail 'char path_env[256];' 'char path_env[1024];' \
       --replace-fail 'char path_env[384];' 'char path_env[1024];' \
       --replace-fail /usr/bin:/bin "${coreutils}/bin:/bin"
-    # The update test looks for curl in /usr/bin or /bin.
-    substituteInPlace linux/tests/test_update_check.c \
+    substituteInPlace linux/tests/contracts/test_cli_subcommands.c \
+      --replace-fail /usr/bin:/bin "${coreutils}/bin:/bin"
+    substituteInPlace linux/tests/test_update_check.c linux/tests/contracts/test_cli_subcommands.c \
       --replace-fail \
         'const char *curl_real = access("/usr/bin/curl", X_OK) == 0 ? "/usr/bin/curl" : "/bin/curl";' \
         'const char *curl_real = "${lib.getExe curl}";'
@@ -106,11 +115,25 @@ stdenv.mkDerivation (finalAttrs: {
         'if (!tr_sw_probe(&has_h264, &has_hevc, vendor, sizeof(vendor))) { printf("[skip] no H.264 encoder library installed\n"); return 0; }'
     # The sandbox has no multicast-capable interface, so skip the live mDNS round-trips.
     substituteInPlace linux/tests/test_mdns.c \
-      --replace-fail '    CHECK(mdns != NULL);' \
-        '    if (mdns == NULL) { printf("[skip] multicast unavailable\n"); return 0; }'
+      --replace-fail '    CHECK(compete_mdns != NULL);' \
+        '    if (compete_mdns == NULL) { printf("[skip] multicast unavailable\n"); return 0; }'
+    substituteInPlace tests/linux/test_deb_packaging_contract.py \
+      --replace-fail /usr/bin/env ${coreutils}/bin/env
   '';
 
-  nativeCheckInputs = [ writableTmpDirAsHomeHook ];
+  nativeCheckInputs = [
+    curl
+    writableTmpDirAsHomeHook
+  ];
+
+  preCheck = ''
+    export LD_LIBRARY_PATH=${
+      lib.makeLibraryPath [
+        curl
+        libxkbcommon
+      ]
+    }
+  '';
 
   doCheck = true;
 
@@ -139,7 +162,7 @@ stdenv.mkDerivation (finalAttrs: {
     mkdir -p "$out/share/tailremote/web"
     cp -a --no-preserve=mode "$src/web/." "$out/share/tailremote/web/"
     chmod -R u+w "$out/share/tailremote/web"
-    python3 "$src/scripts/minify-web.py" "$out/share/tailremote/web"
+    python3 ../scripts/minify-web.py "$out/share/tailremote/web"
 
     install -dm755 "$out/share/icons/hicolor/scalable/apps"
     ln -s "$out/share/tailremote/web/icon.svg" \
@@ -164,6 +187,7 @@ stdenv.mkDerivation (finalAttrs: {
           libgbm
           libva
           libxkbcommon
+          pam
           pango
           wayland
         ]
