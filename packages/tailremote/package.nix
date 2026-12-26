@@ -38,13 +38,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "tailremote";
-  version = "2.5.0";
+  version = "2.5.1";
 
   src = fetchFromGitHub {
     owner = "LewisOrton";
     repo = "tailremote";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-O63jBkOluR5bMgNoctoIhd7hTOfI6joaW8dRnymzaWg=";
+    hash = "sha256-r12cGO6ju5S2a7cC3HIcKVmNIO1zWyftm019LPb5v6U=";
   };
 
   strictDeps = true;
