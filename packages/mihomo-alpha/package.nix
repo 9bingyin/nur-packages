@@ -11,11 +11,11 @@ buildGoModule rec {
   src = fetchFromGitHub {
     owner = "MetaCubeX";
     repo = "mihomo";
-    rev = "943c31faeeba187981629e93458338c8c36ad4d4";
-    hash = "sha256-z/HhzZ79kmPAGJuEKpsKj51EQDBdrRN2DB7enUbc9xc=";
+    rev = "95492550edb230dbaf3dc4bfe1ca87b51ede4f7a";
+    hash = "sha256-+lUMVH/99kiVcvkOujL9rUwpi6fezz10fJLPmQW3LRg=";
   };
 
-  vendorHash = "sha256-uTtvsG24Rn91I1g8pABR33B/1ViXnDUhrUjTqXWVg7A=";
+  vendorHash = "sha256-oD/s0NBoJ3yGz+3QwmvO8ZRCjV3hHLB7IvUp2A3HH88=";
 
   excludedPackages = [ "./test" ];
 
