@@ -1,0 +1,11 @@
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -190,7 +190,7 @@
+ 		LastLogin              time.Time `yaml:"last_login"`
+ 	}
+ 	w.SendMetrics = true
+-	w.AutoUpdate = true
++	w.AutoUpdate = false
+ 	w.SyntheticsAgent = true
+ 	w.DisableManagedBuilders = false
+ 
