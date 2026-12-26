@@ -1,34 +1,18 @@
 # AGENTS.md
 
-## Platforms
+Follow nixpkgs conventions and best practices wherever possible.
 
-Supported systems are `x86_64-linux`, `aarch64-linux`, and `aarch64-darwin`.
+## Metadata
 
-Write `meta.platforms` with `lib.platforms`.
+Keep `meta.description` as close to upstream’s wording as nixpkgs style allows.
 
-- All three systems: `lib.intersectLists (lib.platforms.linux ++ lib.platforms.darwin) (lib.platforms.x86_64 ++ lib.platforms.aarch64)`
-- Darwin: `lib.platforms.darwin`
-- Linux x86_64 and aarch64: `lib.intersectLists lib.platforms.linux (lib.platforms.x86_64 ++ lib.platforms.aarch64)`
-
-`lib.platforms.darwin` is `aarch64-darwin`. List the systems the package builds.
-
-## Descriptions
-
-Follow nixpkgs `meta.description`. Write one capitalized sentence. Start with a specific noun or adjective. Drop a leading article and the package name. Leave off the final period.
-
-When nixpkgs already has the package and this repo ships that package or a binary build, copy the nixpkgs description as written. Keep the platforms from the section above.
-
-For any other package, use the upstream description and edit the wording until it matches those rules.
-
-Add each maintainer to `maintainers/maintainer-list.nix`, then set `maintainers` to the matching `lib.maintainers` entries.
+Use `lib.platforms` to list only the systems the package builds on. Reference maintainers through `lib.maintainers`.
 
 ## Updates
 
-A package with an upstream release gets `passthru.updateScript`. `synthesizer-v-studio-2-pro` has no update script.
+Set `passthru.updateScript` for packages with upstream releases. Use `nix-update-script` for version and hash bumps.
 
-Use `nix-update-script` for a version and hash bump.
-
-When the update also rewrites extra sources or commit text, add `update.ts` and set `passthru.updateScript = ./update.ts`. Write that script in TypeScript and run it with bun:
+For custom updates, use Bash (`update.sh`) for simple scripts and TypeScript with Bun (`update.ts`) for complex ones. Make both executable. Start `update.ts` with:
 
 ```ts
 #!/usr/bin/env nix
@@ -36,3 +20,11 @@ When the update also rewrites extra sources or commit text, add `update.ts` and 
 #! nix shell --inputs-from . nixpkgs#bun --command bun
 */
 ```
+
+Update scripts may change only files under `packages/<name>/`. Leave commits, pushes, and pull requests to CI.
+
+## Workflows
+
+Keep workflow, job, action, and step names short. Use a noun (`Token`), a verb (`Build`), or a noun followed by a verb (`Package Update`). Name matrix jobs after the Nix system.
+
+Pin third-party actions to a full commit SHA and note the version in a comment.
