@@ -9,7 +9,7 @@ repo=concord-net/concord
 user_agent='nur-packages (+https://github.com/9bingyin/nur-packages)'
 
 auth=()
-token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
+token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
 if [[ -n $token ]]; then
   auth=(-H "Authorization: Bearer $token")
 fi
@@ -48,10 +48,13 @@ fi
 version="${cargo_version}-unstable-${date}"
 backup=$(mktemp)
 cp "$file" "$backup"
-restore() {
-  cp "$backup" "$file"
+cleanup() {
+  if (( $? != 0 )); then
+    cp "$backup" "$file"
+  fi
+  rm -f "$backup"
 }
-trap restore ERR
+trap cleanup EXIT
 
 sed -i \
   -e "s|^    version = \".*\";\$|    version = \"$version\";|" \
@@ -68,6 +71,4 @@ if ! patch --dry-run -p1 -d "$src" -i "$PWD/packages/concord/relax-go-toolchain.
   exit 1
 fi
 
-trap - ERR
-rm -f "$backup"
 echo "concord updated to $version (${rev:0:12})"

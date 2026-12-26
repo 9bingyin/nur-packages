@@ -8,12 +8,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 
-type ChangedFile = Readonly<{
-  newMode: string
-  oldMode: string
-  path: string
-  status: 'A' | 'D' | 'M'
-}>
+import { diffViolation, parseRawDiff } from './diff.ts'
+
+const {
+  GH_TOKEN,
+  INTERNET_ARCHIVE_ACCESS_KEY,
+  INTERNET_ARCHIVE_SECRET_KEY,
+  ...readEnv
+} = process.env
 
 type UpdateArgument = Readonly<{
   drvPaths: readonly string[]
@@ -23,6 +25,7 @@ type UpdateArgument = Readonly<{
 type CommitChange = Readonly<{
   commitBody: string | null
   commitMessage: string | null
+  updateError?: string
 }>
 
 export type UpdateScript = Readonly<{
@@ -89,7 +92,7 @@ let
     let
       package = packages.\${name} or null;
       updateScript = if package == null then null else package.updateScript or null;
-      evaluated = builtins.tryEval (
+      candidate =
         if package == null then { error = "missing package \${name}"; }
         else if updateScript == null then null
         else
@@ -103,8 +106,8 @@ let
             pname = lib.getName package;
             sourceRoot = toString flake.outPath;
             supportedFeatures = normalized.supportedFeatures;
-          }
-      );
+          };
+      evaluated = builtins.tryEval (builtins.deepSeq candidate candidate);
     in
       if evaluated.success then evaluated.value else { error = "failed to evaluate \${name}"; };
 in
@@ -129,7 +132,7 @@ function run(
 ): CommandResult {
   const result = Bun.spawnSync([...args], {
     cwd: options.cwd ?? process.cwd(),
-    env: options.env ?? process.env,
+    env: options.env ?? readEnv,
     stderr: options.stderr ?? 'pipe',
     stdout: 'pipe',
   })
@@ -202,59 +205,6 @@ export function updateTitle(
   return oldVersion === newVersion
     ? `${name}: refresh ${newVersion}`
     : `${name}: ${oldVersion} -> ${newVersion}`
-}
-
-export function filesAllowed(
-  name: string,
-  files: readonly ChangedFile[],
-): string | null {
-  if (files.length === 0) {
-    return 'update does not change any files'
-  }
-  for (const file of files) {
-    const modes = [file.oldMode, file.newMode].filter(
-      (mode) => mode !== '000000',
-    )
-    if (modes.some((mode) => mode !== '100644')) {
-      return `${file.path} has an unsafe file mode`
-    }
-    if (!file.path.startsWith(`packages/${name}/`)) {
-      return `${file.path} is outside packages/${name}/`
-    }
-  }
-  return null
-}
-
-function parseRawDiff(value: string): readonly ChangedFile[] {
-  const parts = value.split('\0')
-  if (parts.at(-1) === '') {
-    parts.pop()
-  }
-  if (parts.length % 2 !== 0) {
-    throw new Error('git diff --raw returned an incomplete entry')
-  }
-  return parts.flatMap((header, index) => {
-    if (index % 2 !== 0) {
-      return []
-    }
-    const path = parts[index + 1] ?? ''
-    const match = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([ADM])$/.exec(header)
-    if (!match || path.length === 0) {
-      throw new Error(`Unsupported git diff entry: ${header} ${path}`)
-    }
-    const status = match[3]
-    if (status !== 'A' && status !== 'D' && status !== 'M') {
-      throw new Error(`Unsupported git diff status: ${status}`)
-    }
-    return [
-      {
-        newMode: match[2] ?? '',
-        oldMode: match[1] ?? '',
-        path,
-        status,
-      },
-    ]
-  })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -338,6 +288,10 @@ function commitChanges(
     }
     const commitMessage = item.commitMessage
     const commitBody = item.commitBody
+    const updateError = item.updateError
+    if (updateError !== undefined && typeof updateError !== 'string') {
+      throw new Error(`commit update ${index} error must be a string`)
+    }
     if (commitMessage !== undefined && typeof commitMessage !== 'string') {
       throw new Error(`commit update ${index} message must be a string`)
     }
@@ -345,6 +299,7 @@ function commitChanges(
       throw new Error(`commit update ${index} body must be a string`)
     }
     return {
+      ...(typeof updateError === 'string' ? { updateError } : {}),
       commitBody: typeof commitBody === 'string' ? commitBody : null,
       commitMessage: typeof commitMessage === 'string' ? commitMessage : null,
     }
@@ -369,7 +324,7 @@ function discover(
     {
       stderr: 'inherit',
       env: {
-        ...process.env,
+        ...readEnv,
         UPDATE_CONFIG: JSON.stringify({ baseSha, packages, system }),
       },
     },
@@ -390,16 +345,18 @@ function realise(script: UpdateScript): readonly string[] {
 }
 
 function remoteHead(branch: string): string | null {
+  const ref = `refs/heads/${branch}`
   const result = run([
     'git',
-    'fetch',
-    '--quiet',
+    'ls-remote',
+    '--exit-code',
+    '--refs',
     'origin',
-    `refs/heads/${branch}`,
+    ref,
   ])
-  if (result.exitCode !== 0) {
-    return null
-  }
+  if (result.exitCode === 2) return null
+  if (result.exitCode !== 0) throw new Error(result.stderr.trim())
+  runChecked(['git', 'fetch', '--quiet', 'origin', ref])
   return runChecked(['git', 'rev-parse', 'FETCH_HEAD']).stdout.trim()
 }
 
@@ -437,57 +394,81 @@ function publish(
     console.warn(`Skipping ${branch} because it contains manual changes`)
     return false
   }
-  if (remote === null) {
-    runChecked([
-      'git',
-      '-C',
-      repository,
-      'push',
-      'origin',
-      `HEAD:refs/heads/${branch}`,
-    ])
-  } else {
-    runChecked([
-      'git',
-      '-C',
-      repository,
-      'push',
-      `--force-with-lease=refs/heads/${branch}:${remote}`,
-      'origin',
-      `HEAD:refs/heads/${branch}`,
-    ])
-  }
-  const existing = runChecked([
-    'gh',
-    'pr',
-    'list',
-    '--head',
-    branch,
-    '--json',
-    'number',
-    '--jq',
-    '.[0].number // empty',
-  ]).stdout.trim()
-  if (existing === '') {
-    runChecked([
+  const env = { ...readEnv, GH_TOKEN }
+  const raw = runChecked(
+    [
       'gh',
       'pr',
-      'create',
+      'list',
       '--base',
       baseBranch,
       '--head',
       branch,
-      '--title',
-      title,
-      '--body',
-      body,
-      '--label',
-      'Package Update',
-      '--label',
-      'Auto Merge',
-    ])
+      '--json',
+      'number,title,body,isCrossRepository',
+      '--jq',
+      'map(select(.isCrossRepository == false))[0] // empty',
+    ],
+    { env },
+  ).stdout.trim()
+  const existing: unknown = raw ? JSON.parse(raw) : null
+  if (
+    existing !== null &&
+    (!isRecord(existing) || typeof existing.number !== 'number')
+  ) {
+    throw new Error('Unexpected gh pr list response')
   }
-  return true
+  const packageChanged = (range: string) =>
+    runChecked(
+      ['git', 'diff', '--name-only', range, '--', `packages/${name}`],
+      { cwd: repository },
+    ).stdout !== ''
+  const needsPush =
+    remote === null ||
+    existing === null ||
+    packageChanged(`${remote}..HEAD`) ||
+    packageChanged(`${remote}...${baseSha}`)
+  if (needsPush) {
+    const ref = `refs/heads/${branch}`
+    runChecked(
+      [
+        'git',
+        '-C',
+        repository,
+        'push',
+        `--force-with-lease=${ref}:${remote ?? ''}`,
+        'origin',
+        `HEAD:${ref}`,
+      ],
+      { env },
+    )
+  }
+  const metadata = ['--title', title, '--body', body]
+  if (existing === null) {
+    runChecked(
+      [
+        'gh',
+        'pr',
+        'create',
+        '--base',
+        baseBranch,
+        '--head',
+        branch,
+        ...metadata,
+        '--label',
+        'Package Update',
+        '--label',
+        'Auto Merge',
+      ],
+      { env },
+    )
+  } else if (existing.title !== title || existing.body !== body) {
+    runChecked(['gh', 'pr', 'edit', String(existing.number), ...metadata], {
+      env,
+    })
+    return true
+  }
+  return needsPush
 }
 
 function prepareWorktree(directory: string, baseSha: string): void {
@@ -514,6 +495,7 @@ function updateOne(
   baseSha: string,
   baseBranch: string,
   botName: string,
+  errors: string[],
 ): void {
   const argv = realise(script).map((path) =>
     rewritePath(script.sourceRoot, directory, path),
@@ -521,7 +503,10 @@ function updateOne(
   const result = run(argv, {
     cwd: directory,
     env: {
-      ...process.env,
+      ...readEnv,
+      ...(packageName === 'termius'
+        ? { INTERNET_ARCHIVE_ACCESS_KEY, INTERNET_ARCHIVE_SECRET_KEY }
+        : {}),
       UPDATE_NIX_ATTR_PATH: script.attrPath,
       UPDATE_NIX_FLAKE: '1',
       UPDATE_NIX_NAME: script.name,
@@ -532,6 +517,10 @@ function updateOne(
   process.stderr.write(result.stderr)
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.trim() || `${packageName} update failed`)
+  }
+  const changes = commitChanges(result.stdout, script.supportedFeatures)
+  for (const { updateError } of changes) {
+    if (updateError) errors.push(updateError)
   }
   const head = runChecked([
     'git',
@@ -560,11 +549,10 @@ function updateOne(
     console.log(`${packageName} is already up to date`)
     return
   }
-  const violation = filesAllowed(packageName, files)
+  const violation = diffViolation({ kind: 'package', name: packageName }, files)
   if (violation !== null) {
     throw new Error(violation)
   }
-  const changes = commitChanges(result.stdout, script.supportedFeatures)
   if (script.supportedFeatures.includes('commit') && changes.length === 0) {
     throw new Error(
       `${packageName} reported no changes but modified the worktree`,
@@ -650,11 +638,24 @@ async function main(): Promise<void> {
         continue
       }
       considered += 1
+      const errors: string[] = []
       try {
         prepareWorktree(directory, baseSha)
-        updateOne(directory, name, script, system, baseSha, baseBranch, botName)
+        updateOne(
+          directory,
+          name,
+          script,
+          system,
+          baseSha,
+          baseBranch,
+          botName,
+          errors,
+        )
       } catch (error) {
-        const message = `${name}: ${error instanceof Error ? error.message : String(error)}`
+        errors.push(error instanceof Error ? error.message : String(error))
+      }
+      if (errors.length > 0) {
+        const message = `${name}: ${errors.join('; ')}`
         failures.push(message)
         console.error(`::error::${message}`)
       }

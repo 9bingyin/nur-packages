@@ -173,10 +173,10 @@ function jsonObject(raw: Uint8Array): Record<string, unknown> {
   try {
     payload = JSON.parse(Buffer.from(raw).toString('utf8'))
   } catch {
-    throw new SkipUpdate('Wayback Machine returned a non-JSON response')
+    throw new Error('Wayback Machine returned a non-JSON response')
   }
   if (!isRecord(payload)) {
-    throw new SkipUpdate('Wayback Machine returned a non-object JSON payload')
+    throw new Error('Wayback Machine returned a non-object JSON payload')
   }
   return payload
 }
@@ -226,13 +226,14 @@ async function requestBytes(
             `Wayback API credentials rejected (HTTP ${error.status})`,
           )
         }
-        retryable =
-          options.data === undefined
-            ? HTTP_RETRY_STATUSES.has(error.status)
-            : error.status === 429
-        delay = retryAfterSeconds(error.retryAfter, delay)
         reason = `HTTP ${error.status} from ${url}`
+        const transient = HTTP_RETRY_STATUSES.has(error.status)
+        if (options.data !== undefined && !transient) {
+          throw new Error(reason)
+        }
         rateLimited = error.status === 429
+        retryable = options.data === undefined ? transient : rateLimited
+        delay = retryAfterSeconds(error.retryAfter, delay)
       } else {
         retryable = options.data === undefined
         reason = `${errorName(error)} from ${url}`
@@ -276,10 +277,10 @@ function captureError(payload: Record<string, unknown>): string {
 function captureTimestamp(payload: Record<string, unknown>): string {
   const timestamp = payload.timestamp
   if (typeof timestamp !== 'string' || !/^[0-9]{14}$/.test(timestamp)) {
-    throw new SkipUpdate('Wayback Machine returned no valid capture timestamp')
+    throw new Error('Wayback Machine returned no valid capture timestamp')
   }
   if ((payload.original_url ?? SOURCE_URL) !== SOURCE_URL) {
-    throw new SkipUpdate('Wayback Machine captured a different source URL')
+    throw new Error('Wayback Machine captured a different source URL')
   }
   return timestamp
 }
@@ -302,7 +303,7 @@ async function saveSnapshot(): Promise<string> {
   }
   const jobId = capture.job_id
   if (typeof jobId !== 'string' || !/^[A-Za-z0-9-]{1,100}$/.test(jobId)) {
-    throw new SkipUpdate(`no capture job started (${captureError(capture)})`)
+    throw new Error(`no capture job started (${captureError(capture)})`)
   }
   log(`submitted capture job ${jobId}`)
 
@@ -333,7 +334,7 @@ async function saveSnapshot(): Promise<string> {
       continue
     }
     if ((status.job_id ?? jobId) !== jobId) {
-      throw new SkipUpdate('Wayback Machine returned a different capture job')
+      throw new Error('Wayback Machine returned a different capture job')
     }
     if (status.status === 'success') {
       const timestamp = captureTimestamp(status)
@@ -638,13 +639,23 @@ async function main(): Promise<void> {
     linux: linux.status === 'fulfilled' ? linux.value : sources.linux,
     darwin: darwin.status === 'fulfilled' ? darwin.value : sources.darwin,
   }
+  const errors: string[] = []
   const changes = (['linux', 'darwin'] as const).flatMap((platform) => {
     const result = platform === 'linux' ? linux : darwin
     if (result.status === 'rejected') {
       const error: unknown = result.reason
-      log(
+      const message = redact(
         `${platform}: ${error instanceof Error ? error.message : String(error)}`,
       )
+      if (
+        error instanceof SkipUpdate ||
+        (error instanceof HttpStatusError &&
+          HTTP_RETRY_STATUSES.has(error.status))
+      ) {
+        log(`deferred ${message}`)
+      } else {
+        errors.push(message)
+      }
       return []
     }
     if (updated[platform] === sources[platform]) {
@@ -658,16 +669,20 @@ async function main(): Promise<void> {
         : `${platform} ${oldVersion} -> ${newVersion}`,
     ]
   })
+  const updateError = errors.join('; ')
   if (changes.length === 0) {
-    if (linux.status === 'rejected' || darwin.status === 'rejected') {
-      throw new Error('Could not check all Termius sources')
-    }
+    if (updateError) throw new Error(updateError)
     console.log('[]')
     return
   }
   await Bun.write(SOURCES_PATH, `${JSON.stringify(updated, null, 2)}\n`)
   console.log(
-    JSON.stringify([{ commitMessage: `termius: ${changes.join(', ')}` }]),
+    JSON.stringify([
+      {
+        commitMessage: `termius: ${changes.join(', ')}`,
+        updateError: updateError || undefined,
+      },
+    ]),
   )
 }
 

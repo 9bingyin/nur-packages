@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { YAML } from 'bun'
 import {
-  filesAllowed,
   parseUpdateScripts,
   rewritePath,
   updateTitle,
@@ -93,21 +92,6 @@ describe('updateTitle', () => {
   })
 })
 
-describe('filesAllowed', () => {
-  test('rejects files outside the package directory', () => {
-    expect(
-      filesAllowed('vocat', [
-        {
-          newMode: '100644',
-          oldMode: '100644',
-          path: 'flake.lock',
-          status: 'M',
-        },
-      ]),
-    ).toMatch(/outside/)
-  })
-})
-
 describe('parseUpdateScripts', () => {
   test('skips packages without an update script', () => {
     expect(parseUpdateScripts({ vocat: null }).get('vocat')).toBeNull()
@@ -168,6 +152,8 @@ printf '%s' '{"first":{"argv":[{"path":"update-test"}]},"second":{"argv":[{"path
       join(cwd, 'update-test'),
       `#!/bin/sh
 set -eu
+test -z "\${GH_TOKEN:-}\${INTERNET_ARCHIVE_ACCESS_KEY:-}\${INTERNET_ARCHIVE_SECRET_KEY:-}"
+test "$GITHUB_TOKEN" = read
 if [ "$UPDATE_NIX_ATTR_PATH" = first ]; then
   pwd > "$TEST_DIR/first"
   echo changed > tracked
@@ -200,6 +186,9 @@ test ! -e untracked
           GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
           PATH: `${cwd}${delimiter}${process.env.PATH}`,
           SYSTEM: 'x86_64-linux',
+          GITHUB_TOKEN: 'read',
+          INTERNET_ARCHIVE_ACCESS_KEY: 'archive',
+          INTERNET_ARCHIVE_SECRET_KEY: 'secret',
           TEST_DIR: cwd,
           TEST_STATE: state,
         },
@@ -215,6 +204,108 @@ test ! -e untracked
   },
 )
 
+test('publishes partial updates, repairs stale PRs and skips identical pushes', async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), 'update-publish-'))
+  const cwd = temp.path
+  const git = (...args: string[]) => Bun.$`git ${args}`.cwd(cwd).quiet()
+  await git('init', '-b', 'main')
+  await git('config', 'user.name', 'bot')
+  await git('config', 'user.email', 'bot@example.com')
+  await git('remote', 'add', 'origin', '.')
+  mkdirSync(join(cwd, 'packages/termius'), { recursive: true })
+  writeFileSync(join(cwd, 'packages/termius/version'), '1')
+  await git('add', '.')
+  await git('commit', '-m', 'base')
+  const commands = {
+    nix: `#!/bin/sh
+case "$*" in
+  *--json*) echo '{"termius":{"argv":[{"path":"updater"}],"oldVersion":"1","supportedFeatures":["commit"]}}' ;;
+  *) printf '%s' "$VERSION" ;;
+esac
+`,
+    updater: `#!/bin/sh
+set -eu
+test -z "\${GH_TOKEN:-}"
+test "$GITHUB_TOKEN" = read
+test "$INTERNET_ARCHIVE_ACCESS_KEY" = archive
+printf '%s' "$VERSION" > packages/termius/version
+printf '[{"commitMessage":"termius: 1 -> %s","updateError":"darwin: HTTP 401"}]' "$VERSION"
+`,
+    gh: `#!${process.execPath}
+if (process.env.GH_TOKEN !== 'write') throw new Error('missing app token')
+const args = process.argv.slice(2)
+const pr = Bun.file('pr.json')
+if (args[1] === 'list') {
+  if (await pr.exists()) console.log(await pr.text())
+} else {
+  if ((await pr.exists()) !== (args[1] === 'edit')) throw new Error('unexpected PR operation')
+  await Bun.write(pr, JSON.stringify({number: 42, title: args[args.indexOf('--title')+1], body: args[args.indexOf('--body')+1]}))
+}
+`,
+  }
+  for (const [name, content] of Object.entries(commands)) {
+    writeFileSync(join(cwd, name), content, { mode: 0o755 })
+  }
+  const update = async (version: string, date: string) => {
+    const summary = join(cwd, 'summary')
+    writeFileSync(summary, '')
+    const result = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, 'package-update.ts')],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          BASE_BRANCH: 'main',
+          BOT_NAME: 'bot',
+          GH_TOKEN: 'write',
+          GITHUB_TOKEN: 'read',
+          INTERNET_ARCHIVE_ACCESS_KEY: 'archive',
+          GITHUB_STEP_SUMMARY: summary,
+          GIT_COMMITTER_DATE: date,
+          PATH: `${cwd}${delimiter}${process.env.PATH}`,
+          SYSTEM: 'x86_64-linux',
+          VERSION: version,
+        },
+      },
+    )
+    expect(result.exitCode).toBe(1)
+    expect(readFileSync(summary, 'utf8'), result.stderr.toString()).toContain(
+      'termius: darwin: HTTP 401',
+    )
+    return (await git('rev-parse', 'update/termius')).text().trim()
+  }
+  const first = await update('2', '2026-01-01T00:00:00Z')
+  writeFileSync(join(cwd, 'unrelated'), 'main')
+  await git('add', 'unrelated')
+  await git('commit', '-m', 'unrelated change')
+  const pr = Bun.file(join(cwd, 'pr.json'))
+  const original = await pr.json()
+  await Bun.write(pr, JSON.stringify({ number: 42, title: 'stale', body: '' }))
+  expect(await update('2', '2026-01-02T00:00:00Z')).toBe(first)
+  expect(await pr.json()).toEqual(original)
+  expect(await update('3', '2026-01-03T00:00:00Z')).not.toBe(first)
+  expect(await pr.json()).toMatchObject({
+    title: 'termius: 1 -> 3',
+    body: expect.stringContaining('to `3`'),
+  })
+
+  writeFileSync(join(cwd, 'packages/termius/version'), '2')
+  await git('commit', '-am', 'intermediate version')
+  await update('3', '2026-01-04T00:00:00Z')
+  expect((await git('rev-parse', 'update/termius^')).text()).toBe(
+    (await git('rev-parse', 'main')).text(),
+  )
+
+  writeFileSync(
+    join(cwd, 'gh'),
+    '#!/bin/sh\necho "PR lookup failed" >&2\nexit 1\n',
+  )
+  await update('4', '2026-01-05T00:00:00Z')
+  const summary = readFileSync(join(cwd, 'summary'), 'utf8')
+  expect(summary).toContain('PR lookup failed')
+  expect(summary).toContain('Failures: 1')
+})
+
 describe('Nix logs', () => {
   test.each([0, 9])(
     'keeps logs visible when realisation exits %i',
@@ -229,10 +320,10 @@ case "$*" in
   'worktree add '*) mkdir "$4" ;;
   *rev-parse*) echo base ;;
   *"diff --raw"*) printf ':100644 100644 0000000 1111111 M\\0packages/test/package.nix\\0' ;;
-  fetch*refs/heads/*) exit 1 ;;
+  ls-remote*) exit 2 ;;
 esac
 `,
-          gh: '#!/bin/sh\necho 1\n',
+          gh: '#!/bin/sh\nexit 0\n',
           nix: `#!${process.execPath}
 if (!process.argv.includes('--print-build-logs')) throw new Error('missing build logs flag')
 if (process.argv.includes('--json')) {
