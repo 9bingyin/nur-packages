@@ -38,9 +38,22 @@ buildGoModule (finalAttrs: {
   ];
   tags = [ "production" ];
 
-  checkFlags = [
-    "-skip=TestSetupGitHubActionsToken"
-  ];
+  __darwinAllowLocalNetworking = true;
+
+  checkFlags =
+    let
+      skippedTests = [
+        "TestSetupGitHubActionsToken"
+      ]
+      ++ lib.optionals stdenv.hostPlatform.isDarwin [
+        # The sandbox prevents running sandbox-exec.
+        "TestVersionWithoutHostname"
+
+        # The login shell cannot read /etc/profile in the sandbox.
+        "TestSSHShellScriptFallsBackToALoginShell"
+      ];
+    in
+    [ "-skip=^${builtins.concatStringsSep "$|^" skippedTests}$" ];
 
   nativeBuildInputs = [
     installShellFiles
