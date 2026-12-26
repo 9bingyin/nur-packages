@@ -11,11 +11,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "open-screen-sharing-bin";
-  version = "1.1.0";
+  version = "1.1.1";
 
   src = fetchurl {
     url = "https://github.com/nekohasekai/open-screen-sharing/releases/download/v${finalAttrs.version}/OpenScreenSharing.pkg";
-    hash = "sha256-CJE+7rrRnZzvGKHce9HTMcGK3JjQJJ5EdycCXLMa1o8=";
+    hash = "sha256-HZuP99W8zOlDz8R+hbYON83s3nAXR4nGUr0oRu16eRU=";
   };
 
   nativeBuildInputs = [
