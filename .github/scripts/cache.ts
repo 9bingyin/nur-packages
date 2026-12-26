@@ -1,6 +1,6 @@
 #!/usr/bin/env nix
 /*
-#! nix shell --inputs-from . nixpkgs#bun nixpkgs#nix-fast-build nixpkgs#niks3 --command bun
+#! nix shell --inputs-from . nixpkgs#bun nixpkgs#nix-fast-build nixpkgs#iets nixpkgs#niks3 --command bun
 */
 
 import {
@@ -99,6 +99,10 @@ async function main(): Promise<void> {
       const child = Bun.spawn(
         [
           'nix-fast-build',
+          '--nix-eval-jobs',
+          'iets eval-jobs',
+          '--eval-workers',
+          '1',
           '--flake',
           `path:${process.cwd()}#packages.${system}`,
           '--systems',

@@ -7,7 +7,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Enable ZRAM
+    - name: ZRAM Setup
       if: runner.os == 'Linux' && inputs.limit_build_concurrency == 'true'
       shell: bash
       continue-on-error: true
