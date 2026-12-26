@@ -50,7 +50,7 @@ function githubHeaders(): Record<string, string> {
     Accept: 'application/vnd.github+json',
     'User-Agent': USER_AGENT,
   }
-  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
   if (token !== undefined && token !== '') {
     headers.Authorization = `Bearer ${token}`
   }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   mkdirSync,
+  mkdtempDisposableSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,11 +11,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { YAML } from 'bun'
 import {
-  commandForUpdate,
-  FLAKE_PREFETCH_HOOK,
-  filesAllowed,
   parseUpdateScripts,
-  pythonPathWithHook,
   rewritePath,
   updateTitle,
   versionAccepted,
@@ -95,21 +92,6 @@ describe('updateTitle', () => {
   })
 })
 
-describe('filesAllowed', () => {
-  test('rejects files outside the package directory', () => {
-    expect(
-      filesAllowed('vocat', [
-        {
-          newMode: '100644',
-          oldMode: '100644',
-          path: 'flake.lock',
-          status: 'M',
-        },
-      ]),
-    ).toMatch(/outside/)
-  })
-})
-
 describe('parseUpdateScripts', () => {
   test('skips packages without an update script', () => {
     expect(parseUpdateScripts({ vocat: null }).get('vocat')).toBeNull()
@@ -138,6 +120,192 @@ describe('parseUpdateScripts', () => {
   })
 })
 
+test.each(['dirty', 'locked'])(
+  'isolates the next package after a failed update leaves a %s worktree',
+  async (state) => {
+    using temp = mkdtempDisposableSync(join(tmpdir(), 'update-isolation-'))
+    const cwd = temp.path
+    const git = (...args: string[]) => Bun.$`git ${args}`.cwd(cwd).quiet()
+    await git('init', '-b', 'main')
+    await git('remote', 'add', 'origin', '.')
+    writeFileSync(join(cwd, '.gitignore'), 'ignored\n')
+    writeFileSync(join(cwd, 'tracked'), 'base')
+    await git('add', '.')
+    await git(
+      '-c',
+      'user.name=bot',
+      '-c',
+      'user.email=bot@example.com',
+      'commit',
+      '-m',
+      'base',
+    )
+    writeFileSync(join(cwd, 'tracked'), 'local')
+    writeFileSync(
+      join(cwd, 'nix'),
+      `#!/bin/sh
+printf '%s' '{"first":{"argv":[{"path":"update-test"}]},"second":{"argv":[{"path":"update-test"}]}}'
+`,
+      { mode: 0o755 },
+    )
+    writeFileSync(
+      join(cwd, 'update-test'),
+      `#!/bin/sh
+set -eu
+test -z "\${GH_TOKEN:-}\${INTERNET_ARCHIVE_ACCESS_KEY:-}\${INTERNET_ARCHIVE_SECRET_KEY:-}"
+test "$GITHUB_TOKEN" = read
+if [ "$UPDATE_NIX_ATTR_PATH" = first ]; then
+  pwd > "$TEST_DIR/first"
+  echo changed > tracked
+  git add tracked
+  touch ignored untracked
+  if [ "$TEST_STATE" = locked ]; then
+    touch "$(git rev-parse --git-path index.lock)"
+  fi
+  exit 1
+fi
+if [ "$TEST_STATE" = dirty ]; then
+  test "$(pwd)" = "$(cat "$TEST_DIR/first")"
+fi
+test ! -e "$(git rev-parse --git-path index.lock)"
+test "$(cat tracked)" = base
+test ! -e ignored
+test ! -e untracked
+`,
+      { mode: 0o755 },
+    )
+    const result = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, 'package-update.ts')],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          BASE_BRANCH: 'main',
+          BOT_NAME: 'bot',
+          GH_TOKEN: 'test-token',
+          GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
+          PATH: `${cwd}${delimiter}${process.env.PATH}`,
+          SYSTEM: 'x86_64-linux',
+          GITHUB_TOKEN: 'read',
+          INTERNET_ARCHIVE_ACCESS_KEY: 'archive',
+          INTERNET_ARCHIVE_SECRET_KEY: 'secret',
+          TEST_DIR: cwd,
+          TEST_STATE: state,
+        },
+      },
+    )
+    expect(result.exitCode).toBe(1)
+    expect(result.stdout.toString()).toContain('second is already up to date')
+    expect(readFileSync(join(cwd, 'summary'), 'utf8')).toContain('Failures: 1')
+    expect(readFileSync(join(cwd, 'tracked'), 'utf8')).toBe('local')
+    expect(
+      (await git('worktree', 'list')).text().trim().split('\n'),
+    ).toHaveLength(1)
+  },
+)
+
+test('publishes partial updates, repairs stale PRs and skips identical pushes', async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), 'update-publish-'))
+  const cwd = temp.path
+  const git = (...args: string[]) => Bun.$`git ${args}`.cwd(cwd).quiet()
+  await git('init', '-b', 'main')
+  await git('config', 'user.name', 'bot')
+  await git('config', 'user.email', 'bot@example.com')
+  await git('remote', 'add', 'origin', '.')
+  mkdirSync(join(cwd, 'packages/termius'), { recursive: true })
+  writeFileSync(join(cwd, 'packages/termius/version'), '1')
+  await git('add', '.')
+  await git('commit', '-m', 'base')
+  const commands = {
+    nix: `#!/bin/sh
+case "$*" in
+  *--json*) echo '{"termius":{"argv":[{"path":"updater"}],"oldVersion":"1","supportedFeatures":["commit"]}}' ;;
+  *) printf '%s' "$VERSION" ;;
+esac
+`,
+    updater: `#!/bin/sh
+set -eu
+test -z "\${GH_TOKEN:-}"
+test "$GITHUB_TOKEN" = read
+test "$INTERNET_ARCHIVE_ACCESS_KEY" = archive
+printf '%s' "$VERSION" > packages/termius/version
+printf '[{"commitMessage":"termius: 1 -> %s","updateError":"darwin: HTTP 401"}]' "$VERSION"
+`,
+    gh: `#!${process.execPath}
+if (process.env.GH_TOKEN !== 'write') throw new Error('missing app token')
+const args = process.argv.slice(2)
+const pr = Bun.file('pr.json')
+if (args[1] === 'list') {
+  if (await pr.exists()) console.log(await pr.text())
+} else {
+  if ((await pr.exists()) !== (args[1] === 'edit')) throw new Error('unexpected PR operation')
+  await Bun.write(pr, JSON.stringify({number: 42, title: args[args.indexOf('--title')+1], body: args[args.indexOf('--body')+1]}))
+}
+`,
+  }
+  for (const [name, content] of Object.entries(commands)) {
+    writeFileSync(join(cwd, name), content, { mode: 0o755 })
+  }
+  const update = async (version: string, date: string) => {
+    const summary = join(cwd, 'summary')
+    writeFileSync(summary, '')
+    const result = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, 'package-update.ts')],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          BASE_BRANCH: 'main',
+          BOT_NAME: 'bot',
+          GH_TOKEN: 'write',
+          GITHUB_TOKEN: 'read',
+          INTERNET_ARCHIVE_ACCESS_KEY: 'archive',
+          GITHUB_STEP_SUMMARY: summary,
+          GIT_COMMITTER_DATE: date,
+          PATH: `${cwd}${delimiter}${process.env.PATH}`,
+          SYSTEM: 'x86_64-linux',
+          VERSION: version,
+        },
+      },
+    )
+    expect(result.exitCode).toBe(1)
+    expect(readFileSync(summary, 'utf8'), result.stderr.toString()).toContain(
+      'termius: darwin: HTTP 401',
+    )
+    return (await git('rev-parse', 'update/termius')).text().trim()
+  }
+  const first = await update('2', '2026-01-01T00:00:00Z')
+  writeFileSync(join(cwd, 'unrelated'), 'main')
+  await git('add', 'unrelated')
+  await git('commit', '-m', 'unrelated change')
+  const pr = Bun.file(join(cwd, 'pr.json'))
+  const original = await pr.json()
+  await Bun.write(pr, JSON.stringify({ number: 42, title: 'stale', body: '' }))
+  expect(await update('2', '2026-01-02T00:00:00Z')).toBe(first)
+  expect(await pr.json()).toEqual(original)
+  expect(await update('3', '2026-01-03T00:00:00Z')).not.toBe(first)
+  expect(await pr.json()).toMatchObject({
+    title: 'termius: 1 -> 3',
+    body: expect.stringContaining('to `3`'),
+  })
+
+  writeFileSync(join(cwd, 'packages/termius/version'), '2')
+  await git('commit', '-am', 'intermediate version')
+  await update('3', '2026-01-04T00:00:00Z')
+  expect((await git('rev-parse', 'update/termius^')).text()).toBe(
+    (await git('rev-parse', 'main')).text(),
+  )
+
+  writeFileSync(
+    join(cwd, 'gh'),
+    '#!/bin/sh\necho "PR lookup failed" >&2\nexit 1\n',
+  )
+  await update('4', '2026-01-05T00:00:00Z')
+  const summary = readFileSync(join(cwd, 'summary'), 'utf8')
+  expect(summary).toContain('PR lookup failed')
+  expect(summary).toContain('Failures: 1')
+})
+
 describe('Nix logs', () => {
   test.each([0, 9])(
     'keeps logs visible when realisation exits %i',
@@ -149,12 +317,13 @@ describe('Nix logs', () => {
         const commands = {
           git: `#!/bin/sh
 case "$*" in
+  'worktree add '*) mkdir "$4" ;;
   *rev-parse*) echo base ;;
   *"diff --raw"*) printf ':100644 100644 0000000 1111111 M\\0packages/test/package.nix\\0' ;;
-  fetch*refs/heads/*) exit 1 ;;
+  ls-remote*) exit 2 ;;
 esac
 `,
-          gh: '#!/bin/sh\necho 1\n',
+          gh: '#!/bin/sh\nexit 0\n',
           nix: `#!${process.execPath}
 if (!process.argv.includes('--print-build-logs')) throw new Error('missing build logs flag')
 if (process.argv.includes('--json')) {
@@ -219,44 +388,4 @@ exit ${exitCode}
       }
     },
   )
-})
-
-describe('flake prefetch hook', () => {
-  test('puts the hook ahead of an existing PYTHONPATH', () => {
-    expect(pythonPathWithHook(undefined, '/tmp/hook')).toBe('/tmp/hook')
-    expect(pythonPathWithHook('', '/tmp/hook')).toBe('/tmp/hook')
-    expect(pythonPathWithHook('/already', '/tmp/hook')).toBe(
-      `/tmp/hook${delimiter}/already`,
-    )
-  })
-
-  test('prefetches a missing flake store path before nix-update reads it', () => {
-    expect(FLAKE_PREFETCH_HOOK).toContain(
-      '["nix", "flake", "prefetch", "--json", import_path]',
-    )
-    expect(FLAKE_PREFETCH_HOOK).toContain('storePath')
-    expect(FLAKE_PREFETCH_HOOK).toContain('get_flake_store_path')
-  })
-})
-
-describe('commandForUpdate', () => {
-  test('adds flake mode for nix-update 1.16', () => {
-    expect(
-      commandForUpdate([
-        '/nix/store/nix-update/bin/nix-update',
-        '--version-regex=^v(.+)$',
-      ]),
-    ).toEqual([
-      '/nix/store/nix-update/bin/nix-update',
-      '--version-regex=^v(.+)$',
-      '--flake',
-    ])
-  })
-
-  test('leaves an explicit flake flag in place', () => {
-    expect(commandForUpdate(['nix-update', '--flake'])).toEqual([
-      'nix-update',
-      '--flake',
-    ])
-  })
 })

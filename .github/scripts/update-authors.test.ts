@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   mkdirSync,
+  mkdtempDisposableSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -8,6 +9,39 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+test('refreshes an identical lock update when main changed flake.lock', async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), 'lock-base-'))
+  const cwd = temp.path
+  const git = (...args: string[]) => Bun.$`git ${args}`.cwd(cwd).quiet()
+  await git('init', '-b', 'main')
+  await git('config', 'user.name', 'bot')
+  await git('config', 'user.email', 'bot@example.com')
+  await git('remote', 'add', 'origin', '.')
+  const lock = join(cwd, 'flake.lock')
+  writeFileSync(lock, 'original')
+  await git('add', 'flake.lock')
+  await git('commit', '-m', 'base')
+  await git('switch', '-c', 'update/lock')
+  writeFileSync(lock, 'target')
+  await git('commit', '-am', 'pending update')
+  await git('switch', 'main')
+  writeFileSync(lock, 'intermediate')
+  await git('commit', '-am', 'new base')
+  const base = (await git('rev-parse', 'HEAD')).text()
+  writeFileSync(lock, 'target')
+  writeFileSync(join(cwd, 'gh'), '#!/bin/sh\necho 42\n', { mode: 0o755 })
+  await Bun.$`bash ${join(import.meta.dir, 'lock-update.sh')}`
+    .cwd(cwd)
+    .env({
+      ...process.env,
+      PATH: `${cwd}:${process.env.PATH}`,
+      BASE_BRANCH: 'main',
+      BOT_NAME: 'bot',
+    })
+    .quiet()
+  expect((await git('rev-parse', 'update/lock^')).text()).toBe(base)
+})
 
 describe('update branch authors', () => {
   test.each([

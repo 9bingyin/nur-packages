@@ -3,17 +3,19 @@
 #! nix shell --inputs-from . nixpkgs#bun --command bun
 */
 
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempDisposableSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import process from 'node:process'
 
-type ChangedFile = Readonly<{
-  newMode: string
-  oldMode: string
-  path: string
-  status: 'A' | 'D' | 'M'
-}>
+import { diffViolation, parseRawDiff } from './diff.ts'
+
+const {
+  GH_TOKEN,
+  INTERNET_ARCHIVE_ACCESS_KEY,
+  INTERNET_ARCHIVE_SECRET_KEY,
+  ...readEnv
+} = process.env
 
 type UpdateArgument = Readonly<{
   drvPaths: readonly string[]
@@ -23,6 +25,7 @@ type UpdateArgument = Readonly<{
 type CommitChange = Readonly<{
   commitBody: string | null
   commitMessage: string | null
+  updateError?: string
 }>
 
 export type UpdateScript = Readonly<{
@@ -45,7 +48,7 @@ type CommandResult = Readonly<{
 export const UPDATE_EXPRESSION = `
 let
   config = builtins.fromJSON (builtins.getEnv "UPDATE_CONFIG");
-  flake = builtins.getFlake (toString ./.);
+  flake = builtins.getFlake "git+file://\${toString ./.}?rev=\${config.baseSha}&allRefs=1";
   lib = flake.inputs.nixpkgs.lib;
   # Earlier systems own a package that exists on more than one system.
   preferred = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
@@ -89,7 +92,7 @@ let
     let
       package = packages.\${name} or null;
       updateScript = if package == null then null else package.updateScript or null;
-      evaluated = builtins.tryEval (
+      candidate =
         if package == null then { error = "missing package \${name}"; }
         else if updateScript == null then null
         else
@@ -103,8 +106,8 @@ let
             pname = lib.getName package;
             sourceRoot = toString flake.outPath;
             supportedFeatures = normalized.supportedFeatures;
-          }
-      );
+          };
+      evaluated = builtins.tryEval (builtins.deepSeq candidate candidate);
     in
       if evaluated.success then evaluated.value else { error = "failed to evaluate \${name}"; };
 in
@@ -129,7 +132,7 @@ function run(
 ): CommandResult {
   const result = Bun.spawnSync([...args], {
     cwd: options.cwd ?? process.cwd(),
-    env: options.env ?? process.env,
+    env: options.env ?? readEnv,
     stderr: options.stderr ?? 'pipe',
     stdout: 'pipe',
   })
@@ -202,59 +205,6 @@ export function updateTitle(
   return oldVersion === newVersion
     ? `${name}: refresh ${newVersion}`
     : `${name}: ${oldVersion} -> ${newVersion}`
-}
-
-export function filesAllowed(
-  name: string,
-  files: readonly ChangedFile[],
-): string | null {
-  if (files.length === 0) {
-    return 'update does not change any files'
-  }
-  for (const file of files) {
-    const modes = [file.oldMode, file.newMode].filter(
-      (mode) => mode !== '000000',
-    )
-    if (modes.some((mode) => mode !== '100644')) {
-      return `${file.path} has an unsafe file mode`
-    }
-    if (!file.path.startsWith(`packages/${name}/`)) {
-      return `${file.path} is outside packages/${name}/`
-    }
-  }
-  return null
-}
-
-function parseRawDiff(value: string): readonly ChangedFile[] {
-  const parts = value.split('\0')
-  if (parts.at(-1) === '') {
-    parts.pop()
-  }
-  if (parts.length % 2 !== 0) {
-    throw new Error('git diff --raw returned an incomplete entry')
-  }
-  return parts.flatMap((header, index) => {
-    if (index % 2 !== 0) {
-      return []
-    }
-    const path = parts[index + 1] ?? ''
-    const match = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([ADM])$/.exec(header)
-    if (!match || path.length === 0) {
-      throw new Error(`Unsupported git diff entry: ${header} ${path}`)
-    }
-    const status = match[3]
-    if (status !== 'A' && status !== 'D' && status !== 'M') {
-      throw new Error(`Unsupported git diff status: ${status}`)
-    }
-    return [
-      {
-        newMode: match[2] ?? '',
-        oldMode: match[1] ?? '',
-        path,
-        status,
-      },
-    ]
-  })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -338,6 +288,10 @@ function commitChanges(
     }
     const commitMessage = item.commitMessage
     const commitBody = item.commitBody
+    const updateError = item.updateError
+    if (updateError !== undefined && typeof updateError !== 'string') {
+      throw new Error(`commit update ${index} error must be a string`)
+    }
     if (commitMessage !== undefined && typeof commitMessage !== 'string') {
       throw new Error(`commit update ${index} message must be a string`)
     }
@@ -345,83 +299,15 @@ function commitChanges(
       throw new Error(`commit update ${index} body must be a string`)
     }
     return {
+      ...(typeof updateError === 'string' ? { updateError } : {}),
       commitBody: typeof commitBody === 'string' ? commitBody : null,
       commitMessage: typeof commitMessage === 'string' ? commitMessage : null,
     }
   })
 }
 
-// Nix 2.35 hashes a git flake in `nix flake metadata` without copying it.
-// nix-update 1.16 then passes that missing store path to builtins.getFlake.
-// Remove this hook once nix-update prefetches that path itself:
-// https://github.com/Mic92/nix-update/pull/692
-export const FLAKE_PREFETCH_HOOK = `import json
-import os
-import subprocess
-import builtins
-
-def _patch(module):
-    if getattr(module, "_nur_flake_prefetched", False):
-        return
-    original = module.get_flake_store_path
-
-    def get_flake_store_path(import_path):
-        store_path = original(import_path)
-        if isinstance(store_path, str) and store_path and not os.path.exists(store_path):
-            prefetch = subprocess.run(
-                ["nix", "flake", "prefetch", "--json", import_path],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            store_path = json.loads(prefetch.stdout)["storePath"]
-        return store_path
-
-    module.get_flake_store_path = get_flake_store_path
-    module._nur_flake_prefetched = True
-
-def _import(name, globals=None, locals=None, fromlist=(), level=0):
-    module = _real_import(name, globals, locals, fromlist, level)
-    if hasattr(module, "get_flake_store_path"):
-        _patch(module)
-    if fromlist:
-        for item in fromlist:
-            child = getattr(module, item, None)
-            if hasattr(child, "get_flake_store_path"):
-                _patch(child)
-    return module
-
-_real_import = builtins.__import__
-builtins.__import__ = _import
-`
-
-export function pythonPathWithHook(
-  current: string | undefined,
-  hookDirectory: string,
-): string {
-  if (current === undefined || current === '') {
-    return hookDirectory
-  }
-  return `${hookDirectory}${delimiter}${current}`
-}
-
-function installFlakePrefetchHook(): string {
-  const directory = mkdtempSync(join(tmpdir(), 'nix-update-hook-'))
-  writeFileSync(join(directory, 'sitecustomize.py'), FLAKE_PREFETCH_HOOK)
-  return directory
-}
-
-// nix-update 1.16 only enables flakes with --flake. UPDATE_NIX_FLAKE=1 is kept
-// for newer releases, which also read that variable.
-export function commandForUpdate(argv: readonly string[]): readonly string[] {
-  const executable = argv[0]?.split('/').at(-1)
-  if (executable !== 'nix-update' || argv.includes('--flake')) {
-    return argv
-  }
-  return [...argv, '--flake']
-}
-
 function discover(
+  baseSha: string,
   system: string,
   packages: readonly string[],
 ): ReadonlyMap<string, UpdateScript | null> {
@@ -438,8 +324,8 @@ function discover(
     {
       stderr: 'inherit',
       env: {
-        ...process.env,
-        UPDATE_CONFIG: JSON.stringify({ packages, system }),
+        ...readEnv,
+        UPDATE_CONFIG: JSON.stringify({ baseSha, packages, system }),
       },
     },
   )
@@ -459,16 +345,18 @@ function realise(script: UpdateScript): readonly string[] {
 }
 
 function remoteHead(branch: string): string | null {
+  const ref = `refs/heads/${branch}`
   const result = run([
     'git',
-    'fetch',
-    '--quiet',
+    'ls-remote',
+    '--exit-code',
+    '--refs',
     'origin',
-    `refs/heads/${branch}`,
+    ref,
   ])
-  if (result.exitCode !== 0) {
-    return null
-  }
+  if (result.exitCode === 2) return null
+  if (result.exitCode !== 0) throw new Error(result.stderr.trim())
+  runChecked(['git', 'fetch', '--quiet', 'origin', ref])
   return runChecked(['git', 'rev-parse', 'FETCH_HEAD']).stdout.trim()
 }
 
@@ -506,195 +394,219 @@ function publish(
     console.warn(`Skipping ${branch} because it contains manual changes`)
     return false
   }
-  if (remote === null) {
-    runChecked([
-      'git',
-      '-C',
-      repository,
-      'push',
-      'origin',
-      `HEAD:refs/heads/${branch}`,
-    ])
-  } else {
-    runChecked([
-      'git',
-      '-C',
-      repository,
-      'push',
-      `--force-with-lease=refs/heads/${branch}:${remote}`,
-      'origin',
-      `HEAD:refs/heads/${branch}`,
-    ])
-  }
-  const existing = runChecked([
-    'gh',
-    'pr',
-    'list',
-    '--head',
-    branch,
-    '--json',
-    'number',
-    '--jq',
-    '.[0].number // empty',
-  ]).stdout.trim()
-  if (existing === '') {
-    runChecked([
+  const env = { ...readEnv, GH_TOKEN }
+  const raw = runChecked(
+    [
       'gh',
       'pr',
-      'create',
+      'list',
       '--base',
       baseBranch,
       '--head',
       branch,
-      '--title',
-      title,
-      '--body',
-      body,
-      '--label',
-      'Package Update',
-      '--label',
-      'Auto Merge',
-    ])
+      '--json',
+      'number,title,body,isCrossRepository',
+      '--jq',
+      'map(select(.isCrossRepository == false))[0] // empty',
+    ],
+    { env },
+  ).stdout.trim()
+  const existing: unknown = raw ? JSON.parse(raw) : null
+  if (
+    existing !== null &&
+    (!isRecord(existing) || typeof existing.number !== 'number')
+  ) {
+    throw new Error('Unexpected gh pr list response')
   }
-  return true
+  const packageChanged = (range: string) =>
+    runChecked(
+      ['git', 'diff', '--name-only', range, '--', `packages/${name}`],
+      { cwd: repository },
+    ).stdout !== ''
+  const needsPush =
+    remote === null ||
+    existing === null ||
+    packageChanged(`${remote}..HEAD`) ||
+    packageChanged(`${remote}...${baseSha}`)
+  if (needsPush) {
+    const ref = `refs/heads/${branch}`
+    runChecked(
+      [
+        'git',
+        '-C',
+        repository,
+        'push',
+        `--force-with-lease=${ref}:${remote ?? ''}`,
+        'origin',
+        `HEAD:${ref}`,
+      ],
+      { env },
+    )
+  }
+  const metadata = ['--title', title, '--body', body]
+  if (existing === null) {
+    runChecked(
+      [
+        'gh',
+        'pr',
+        'create',
+        '--base',
+        baseBranch,
+        '--head',
+        branch,
+        ...metadata,
+        '--label',
+        'Package Update',
+        '--label',
+        'Auto Merge',
+      ],
+      { env },
+    )
+  } else if (existing.title !== title || existing.body !== body) {
+    runChecked(['gh', 'pr', 'edit', String(existing.number), ...metadata], {
+      env,
+    })
+    return true
+  }
+  return needsPush
+}
+
+function prepareWorktree(directory: string, baseSha: string): void {
+  if (existsSync(join(directory, '.git'))) {
+    try {
+      runChecked(['git', 'checkout', '--detach', '--force', baseSha], {
+        cwd: directory,
+      })
+      runChecked(['git', 'clean', '-ffdx'], { cwd: directory })
+      return
+    } catch (error) {
+      console.warn(`::warning::Recreating update worktree: ${String(error)}`)
+      runChecked(['git', 'worktree', 'remove', '--force', directory])
+    }
+  }
+  runChecked(['git', 'worktree', 'add', '--detach', directory, baseSha])
 }
 
 function updateOne(
-  repository: string,
+  directory: string,
   packageName: string,
   script: UpdateScript,
   system: string,
   baseSha: string,
   baseBranch: string,
   botName: string,
-  hookDirectory: string,
+  errors: string[],
 ): void {
-  const directory = mkdtempSync(join(tmpdir(), `update-${packageName}-`))
-  try {
+  const argv = realise(script).map((path) =>
+    rewritePath(script.sourceRoot, directory, path),
+  )
+  const result = run(argv, {
+    cwd: directory,
+    env: {
+      ...readEnv,
+      ...(packageName === 'termius'
+        ? { INTERNET_ARCHIVE_ACCESS_KEY, INTERNET_ARCHIVE_SECRET_KEY }
+        : {}),
+      UPDATE_NIX_ATTR_PATH: script.attrPath,
+      UPDATE_NIX_FLAKE: '1',
+      UPDATE_NIX_NAME: script.name,
+      UPDATE_NIX_OLD_VERSION: script.oldVersion,
+      UPDATE_NIX_PNAME: script.pname,
+    },
+  })
+  process.stderr.write(result.stderr)
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || `${packageName} update failed`)
+  }
+  const changes = commitChanges(result.stdout, script.supportedFeatures)
+  for (const { updateError } of changes) {
+    if (updateError) errors.push(updateError)
+  }
+  const head = runChecked([
+    'git',
+    '-C',
+    directory,
+    'rev-parse',
+    'HEAD',
+  ]).stdout.trim()
+  if (head !== baseSha) {
+    throw new Error(`${packageName} update script created a commit`)
+  }
+  runChecked(['git', '-C', directory, 'add', '-N', '--', '.'])
+  const files = parseRawDiff(
     runChecked([
       'git',
       '-C',
-      repository,
-      'worktree',
-      'add',
-      '--detach',
       directory,
-      baseSha,
-    ])
-    const argv = commandForUpdate(
-      realise(script).map((path) =>
-        rewritePath(script.sourceRoot, directory, path),
-      ),
-    )
-    const result = run(argv, {
-      cwd: directory,
-      env: {
-        ...process.env,
-        PYTHONPATH: pythonPathWithHook(process.env.PYTHONPATH, hookDirectory),
-        UPDATE_NIX_ATTR_PATH: script.attrPath,
-        UPDATE_NIX_FLAKE: '1',
-        UPDATE_NIX_NAME: script.name,
-        UPDATE_NIX_OLD_VERSION: script.oldVersion,
-        UPDATE_NIX_PNAME: script.pname,
-      },
-    })
-    process.stderr.write(result.stderr)
-    if (result.exitCode !== 0) {
-      throw new Error(result.stderr.trim() || `${packageName} update failed`)
-    }
-    const head = runChecked([
-      'git',
-      '-C',
-      directory,
-      'rev-parse',
+      'diff',
+      '--raw',
+      '-z',
+      '--no-renames',
       'HEAD',
-    ]).stdout.trim()
-    if (head !== baseSha) {
-      throw new Error(`${packageName} update script created a commit`)
-    }
-    runChecked(['git', '-C', directory, 'add', '-N', '--', '.'])
-    const files = parseRawDiff(
-      runChecked([
-        'git',
-        '-C',
-        directory,
-        'diff',
-        '--raw',
-        '-z',
-        '--no-renames',
-        'HEAD',
-      ]).stdout,
-    )
-    if (files.length === 0) {
-      console.log(`${packageName} is already up to date`)
-      return
-    }
-    const violation = filesAllowed(packageName, files)
-    if (violation !== null) {
-      throw new Error(violation)
-    }
-    const changes = commitChanges(result.stdout, script.supportedFeatures)
-    if (script.supportedFeatures.includes('commit') && changes.length === 0) {
-      throw new Error(
-        `${packageName} reported no changes but modified the worktree`,
-      )
-    }
-    const messages = changes.map(({ commitMessage }) => commitMessage)
-    const version = run(
-      [
-        'nix',
-        'eval',
-        '--print-build-logs',
-        '--raw',
-        `.#packages.${system}.${packageName}.version`,
-      ],
-      { cwd: directory, stderr: 'inherit' },
-    )
-    const newVersion =
-      version.exitCode === 0 ? version.stdout.trim() || 'unknown' : 'unknown'
-    if (
-      !versionAccepted(
-        script.oldVersion,
-        newVersion,
-        script.supportedFeatures,
-        messages,
-      )
-    ) {
-      throw new Error(`${packageName} did not change its version`)
-    }
-    const title = (
-      updateTitle(packageName, script.oldVersion, newVersion, messages).split(
-        '\n',
-      )[0] ?? packageName
-    ).trim()
-    const body =
-      changes
-        .find(({ commitBody }) => commitBody?.trim())
-        ?.commitBody?.trim() ??
-      (script.oldVersion === newVersion
-        ? `Automated refresh of \`${packageName}\` at version \`${newVersion}\`.`
-        : `Automated update of \`${packageName}\` from \`${script.oldVersion}\` to \`${newVersion}\`.`)
-    runChecked(['git', '-C', directory, 'add', '--', '.'])
-    runChecked(['git', '-C', directory, 'commit', '-m', title])
-    const published = publish(
-      directory,
-      packageName,
-      title,
-      body,
-      baseBranch,
-      baseSha,
-      botName,
-    )
-    console.log(`${published ? 'Updated' : 'Skipped'} ${packageName}: ${title}`)
-  } finally {
-    run(['git', '-C', repository, 'worktree', 'remove', '--force', directory])
-    rmSync(directory, { force: true, recursive: true })
+    ]).stdout,
+  )
+  if (files.length === 0) {
+    console.log(`${packageName} is already up to date`)
+    return
   }
+  const violation = diffViolation({ kind: 'package', name: packageName }, files)
+  if (violation !== null) {
+    throw new Error(violation)
+  }
+  if (script.supportedFeatures.includes('commit') && changes.length === 0) {
+    throw new Error(
+      `${packageName} reported no changes but modified the worktree`,
+    )
+  }
+  const messages = changes.map(({ commitMessage }) => commitMessage)
+  const version = run(
+    [
+      'nix',
+      'eval',
+      '--print-build-logs',
+      '--raw',
+      `.#packages.${system}.${packageName}.version`,
+    ],
+    { cwd: directory, stderr: 'inherit' },
+  )
+  const newVersion =
+    version.exitCode === 0 ? version.stdout.trim() || 'unknown' : 'unknown'
+  if (
+    !versionAccepted(
+      script.oldVersion,
+      newVersion,
+      script.supportedFeatures,
+      messages,
+    )
+  ) {
+    throw new Error(`${packageName} did not change its version`)
+  }
+  const title = (
+    updateTitle(packageName, script.oldVersion, newVersion, messages).split(
+      '\n',
+    )[0] ?? packageName
+  ).trim()
+  const body =
+    changes.find(({ commitBody }) => commitBody?.trim())?.commitBody?.trim() ??
+    (script.oldVersion === newVersion
+      ? `Automated refresh of \`${packageName}\` at version \`${newVersion}\`.`
+      : `Automated update of \`${packageName}\` from \`${script.oldVersion}\` to \`${newVersion}\`.`)
+  runChecked(['git', '-C', directory, 'add', '--', '.'])
+  runChecked(['git', '-C', directory, 'commit', '-m', title])
+  const published = publish(
+    directory,
+    packageName,
+    title,
+    body,
+    baseBranch,
+    baseSha,
+    botName,
+  )
+  console.log(`${published ? 'Updated' : 'Skipped'} ${packageName}: ${title}`)
 }
 
 async function main(): Promise<void> {
   const system = required('SYSTEM')
-  const repository = process.cwd()
   const baseBranch = process.env.BASE_BRANCH ?? 'main'
   const botName = required('BOT_NAME')
   required('GH_TOKEN')
@@ -708,10 +620,11 @@ async function main(): Promise<void> {
     'rev-parse',
     `origin/${baseBranch}`,
   ]).stdout.trim()
-  const scripts = discover(system, packages)
+  const scripts = discover(baseSha, system, packages)
   const failures: string[] = []
   let considered = 0
-  const hookDirectory = installFlakePrefetchHook()
+  using temp = mkdtempDisposableSync(join(tmpdir(), 'package-update-'))
+  const directory = join(temp.path, 'worktree')
   try {
     for (const [name, script] of scripts) {
       if (script === null) {
@@ -725,25 +638,36 @@ async function main(): Promise<void> {
         continue
       }
       considered += 1
+      const errors: string[] = []
       try {
+        prepareWorktree(directory, baseSha)
         updateOne(
-          repository,
+          directory,
           name,
           script,
           system,
           baseSha,
           baseBranch,
           botName,
-          hookDirectory,
+          errors,
         )
       } catch (error) {
-        const message = `${name}: ${error instanceof Error ? error.message : String(error)}`
+        errors.push(error instanceof Error ? error.message : String(error))
+      }
+      if (errors.length > 0) {
+        const message = `${name}: ${errors.join('; ')}`
         failures.push(message)
         console.error(`::error::${message}`)
       }
     }
   } finally {
-    rmSync(hookDirectory, { force: true, recursive: true })
+    if (existsSync(join(directory, '.git'))) {
+      try {
+        runChecked(['git', 'worktree', 'remove', '--force', directory])
+      } catch (error) {
+        failures.push(String(error))
+      }
+    }
   }
   const summary = [
     `## Package Update ${system}`,

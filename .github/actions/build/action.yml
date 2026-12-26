@@ -1,6 +1,9 @@
 name: Build
-description: Build packages and metadata checks for one system
+description: Build changed packages and metadata checks for one system
 inputs:
+  base_sha:
+    description: Base commit of the pull request
+    required: true
   system:
     description: Nix system to build
     required: true
@@ -11,15 +14,30 @@ runs:
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
+        BASE_SHA: ${{ inputs.base_sha }}
         NIXPKGS_ALLOW_UNFREE: "1"
         SYSTEM: ${{ inputs.system }}
       run: |
         set -euo pipefail
         source .github/scripts/monitor.sh
-        nix shell --print-build-logs --inputs-from . nixpkgs#nix-fast-build --command \
+        nix shell --print-build-logs --inputs-from . nixpkgs#nix-fast-build nixpkgs#iets --command \
           nix-fast-build \
+          --nix-eval-jobs "iets eval-jobs" \
+          --eval-workers 1 \
           --flake "path:${GITHUB_WORKSPACE}#packages.${SYSTEM}" \
           --systems "$SYSTEM" \
+          --select "packages:
+            let
+              base = builtins.getFlake \"git+file://${GITHUB_WORKSPACE}?rev=${BASE_SHA}&shallow=1\";
+              previous = base.packages.${SYSTEM};
+              changed = name: pkg:
+                let
+                  old = builtins.tryEval (previous.\${name}.drvPath or null);
+                in
+                !old.success || pkg.drvPath != old.value;
+            in
+            base.inputs.nixpkgs.lib.filterAttrs changed packages
+          " \
           --skip-cached \
           --no-nom
         nix build \

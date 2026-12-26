@@ -39,15 +39,14 @@ runs:
       working-directory: ${{ github.workspace }}
       env:
         APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
-        GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
         bot_user_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
         git config user.name "${APP_SLUG}[bot]"
         git config user.email "${bot_user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
         echo "name=${APP_SLUG}[bot]" >> "$GITHUB_OUTPUT"
-        gh auth setup-git
-        ./.github/scripts/configure-git-auth.sh
+        gh auth setup-git --hostname github.com
     - name: Update
       shell: bash
       working-directory: ${{ github.workspace }}

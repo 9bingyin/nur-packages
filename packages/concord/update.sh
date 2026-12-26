@@ -9,7 +9,7 @@ repo=concord-net/concord
 user_agent='nur-packages (+https://github.com/9bingyin/nur-packages)'
 
 auth=()
-token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
+token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
 if [[ -n $token ]]; then
   auth=(-H "Authorization: Bearer $token")
 fi
@@ -28,18 +28,18 @@ if [[ $rev == "$current_rev" ]]; then
   exit 0
 fi
 
-cargo_version=$(curl -fsSL --max-time 30 -A "$user_agent" \
-  "https://raw.githubusercontent.com/$repo/$rev/Cargo.toml" |
-  awk '
-    $0 == "[workspace.package]" { found = 1; next }
-    found && /^\[/ { exit }
-    found && /^version = "/ {
-      if (match($0, /"[^"]+"/)) {
-        print substr($0, RSTART + 1, RLENGTH - 2)
-      }
-      exit
+cargo_toml=$(curl -fsSL --max-time 30 -A "$user_agent" \
+  "https://raw.githubusercontent.com/$repo/$rev/Cargo.toml")
+cargo_version=$(awk '
+  $0 == "[workspace.package]" { found = 1; next }
+  found && /^\[/ { exit }
+  found && /^version = "/ {
+    if (match($0, /"[^"]+"/)) {
+      print substr($0, RSTART + 1, RLENGTH - 2)
     }
-  ')
+    exit
+  }
+' <<<"$cargo_toml")
 if [[ ! $cargo_version =~ ^[0-9]+([.][0-9]+)+$ ]]; then
   echo "Cargo.toml has no usable workspace version" >&2
   exit 1
@@ -48,10 +48,13 @@ fi
 version="${cargo_version}-unstable-${date}"
 backup=$(mktemp)
 cp "$file" "$backup"
-restore() {
-  cp "$backup" "$file"
+cleanup() {
+  if (( $? != 0 )); then
+    cp "$backup" "$file"
+  fi
+  rm -f "$backup"
 }
-trap restore ERR
+trap cleanup EXIT
 
 sed -i \
   -e "s|^    version = \".*\";\$|    version = \"$version\";|" \
@@ -68,6 +71,4 @@ if ! patch --dry-run -p1 -d "$src" -i "$PWD/packages/concord/relax-go-toolchain.
   exit 1
 fi
 
-trap - ERR
-rm -f "$backup"
 echo "concord updated to $version (${rev:0:12})"
