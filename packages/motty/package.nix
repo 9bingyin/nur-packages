@@ -21,8 +21,8 @@ let
   vivaSrc = fetchFromGitHub {
     owner = "vivaui";
     repo = "viva";
-    rev = "e903c958290a13edc29999377983c75462b2edb5";
-    hash = "sha256-c9uFJkS7mVAGA+bhS5eqlrR83PqZyZpLOt+s5buJgT4=";
+    rev = "56cb471f87f9b87617d10a9fd8e1af1571c32976";
+    hash = "sha256-KgM5j3cAYMPoXnDKqU+drfOzzLZWLtBlMO5u2fiwPx8=";
   };
 
   runtimeLibs = [
@@ -39,16 +39,16 @@ let
 in
 buildGoModule (finalAttrs: {
   pname = "motty";
-  version = "0.5.10";
+  version = "0.5.11";
 
   src = fetchFromGitHub {
     owner = "t8y2";
     repo = "motty";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-u0ASWNgZLiOFIggg9fpNNrPWaCZ6GsSTJEeqYO/F/8I=";
+    hash = "sha256-R4jHSZWN/UVNY3aM8xTZFCM1oZLkGGEN2uGkSRtXz30=";
   };
 
-  vendorHash = "sha256-5lHBVhpxhe/YmgyCYjkZ7TN04l0DZo3yWBh4zh+lobQ=";
+  vendorHash = "sha256-5yZ1rm19+Ej3K2hvoH/yDc6SNFTgRyLEc6SPtc+RG8g=";
 
   subPackages = [ "cmd/motty" ];
 
