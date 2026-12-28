@@ -7,6 +7,7 @@
   cmake,
   coreutils,
   curl,
+  dbus,
   esbuild,
   glib,
   gnused,
@@ -123,6 +124,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   nativeCheckInputs = [
     curl
+    dbus
     writableTmpDirAsHomeHook
   ];
 
