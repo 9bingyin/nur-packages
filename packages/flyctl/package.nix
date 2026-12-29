@@ -12,7 +12,7 @@
 
 buildGoModule (finalAttrs: {
   pname = "flyctl";
-  version = "0.5.43";
+  version = "0.5.44";
 
   src = fetchFromGitHub {
     owner = "superfly";
@@ -22,11 +22,11 @@ buildGoModule (finalAttrs: {
       cd "$out"
       git rev-parse HEAD > COMMIT
     '';
-    hash = "sha256-BvV2ctQyNGeE0xdhFk83zjICkaPrGSjXSYCoiaNMuMQ=";
+    hash = "sha256-qbE3Wc0j7oo2h3rAUYS/8AhtZlB9tX/w3b9ygJr3eCM=";
   };
 
   proxyVendor = true;
-  vendorHash = "sha256-ILa4PeAYYtBalCjqA6WnZFOQMpp+C8H7wbPgQqdOSEE=";
+  vendorHash = "sha256-DUVAFgDFjWzLgQzKDKN+qA92xX7xxOk/1grR8Zk3q/s=";
 
   subPackages = [ "." ];
 
