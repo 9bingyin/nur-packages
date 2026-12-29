@@ -14,13 +14,13 @@
 }:
 buildGoModule (finalAttrs: {
   pname = "vocat";
-  version = "0.4.10";
+  version = "0.4.14";
 
   src = fetchFromGitHub {
     owner = "MengMengCode";
     repo = "VoCat";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-jzV8SDzOvYZRdixaQX8SspOkfvPFdPSJgpxG5vWEluk=";
+    hash = "sha256-Y03wkWS+qkmqg8/zJi2RtOpR9jWNp+YCt2HufgYK1Bg=";
   };
 
   vendorHash = "sha256-lSyVsQ0noO+9Gmk9G+xQi4sPLdc8SrDZqZvT3fDxCT8=";
@@ -75,7 +75,7 @@ buildGoModule (finalAttrs: {
       pname = "vocat-web";
       inherit (finalAttrs) version src;
       sourceRoot = "${finalAttrs.src.name}/web";
-      npmDepsHash = "sha256-yOR4Rx4TNwRc86Fiav9HKu7Dh5ZCpGxZ95r0KePRNqw=";
+      npmDepsHash = "sha256-+cFh+SrL6bikOpONqvo6vvs/P6EI7JUjYvD2tbTtCN8=";
       doCheck = true;
       checkPhase = ''
         runHook preCheck
