@@ -7,16 +7,16 @@
 }:
 buildGoModule (finalAttrs: {
   pname = "mihomo-smart";
-  version = "0-unstable-2026-12-29";
+  version = "0-unstable-2026-12-30";
 
   src = fetchFromGitHub {
     owner = "vernesong";
     repo = "mihomo";
-    rev = "6a291e148cc738eae1b7156588aaa1a333dcff46";
-    hash = "sha256-U5r+unTGD/abFaXnfdN0P7Zw/rFsG8apUHjQnBKgMJo=";
+    rev = "ff00ee37a35b7ce981aea7c9f15a5711369cda12";
+    hash = "sha256-buipBNG7jVrvxghyo1pe9b3Ef2i7HoqfK3bSkaU3LyQ=";
   };
 
-  vendorHash = "sha256-nYON2uM1ShkgV+tW9oZ0v/a7k6SHogkZ5JabGLwuM58=";
+  vendorHash = "sha256-0BFQKCibYLqqoK3w978l8RQyNdbaH11fh4ri8P3pNL4=";
 
   excludedPackages = [ "./test" ];
 
