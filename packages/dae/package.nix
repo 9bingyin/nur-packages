@@ -8,17 +8,17 @@
 }:
 buildGoModule (finalAttrs: {
   pname = "dae";
-  version = "1.1.0-unstable-2026-10-29";
+  version = "1.1.0-unstable-2026-12-30";
 
   src = fetchFromGitHub {
     owner = "9bingyin";
     repo = "dae";
-    rev = "271cc81739c7e563c3b15c36ea69cb0ca57a010a";
-    hash = "sha256-2VWfZph02ZcltwReN7wwIEJcyQFezv59bHBdookqub8=";
+    rev = "9ba4285a70d587c55841e7b9f9f66158e0a0debc";
+    hash = "sha256-rBhX2eikHz+IBNOBYW7CpJALOsxgQrN3NVeJY73S1p0=";
     fetchSubmodules = true;
   };
 
-  vendorHash = "sha256-j3UxAKzg9XpVOpqhesiHlDNW6O9YRQWTP1uQlzIWg20=";
+  vendorHash = "sha256-2DTEYgZl260f0KZo6/cKdP0HBpzvH0gjX74pCOcGXE4=";
   proxyVendor = true;
 
   nativeBuildInputs = [ clang ];
