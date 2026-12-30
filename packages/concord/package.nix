@@ -1,119 +1,68 @@
 {
   lib,
-  buildGoModule,
   fetchFromGitHub,
   rustPackages_1_100,
   cmake,
   gitMinimal,
-  go,
   pkg-config,
 }:
 # Upstream requires Rust 1.100. Switch back to rustPlatform once nixpkgs catches up.
 let
   rustPlatform = rustPackages_1_100.rustPlatform;
 in
-rustPlatform.buildRustPackage (
-  finalAttrs:
-  let
-    # build.rs forces GOFLAGS=-mod=readonly, so the module download cache has to be a file proxy.
-    tsnetModules =
-      (buildGoModule {
-        pname = "concord-tsnet";
-        inherit (finalAttrs) version src;
+rustPlatform.buildRustPackage {
+  pname = "concord";
+  version = "0.1.1-unstable-2026-12-29";
 
-        modRoot = "crates/tsnet/go";
-        vendorHash = "sha256-Cxk2tL5w8wgQqCCyhy5kWuO2R3P2SEAmh7zlefGlTQ0=";
-        proxyVendor = true;
+  src = fetchFromGitHub {
+    owner = "concord-net";
+    repo = "concord";
+    rev = "6c554b4ef528eab5ab246ccfeb2dd3ad6b50b517";
+    hash = "sha256-dJs8t3U9quS2vhzFBI9pLMkurWHTIgfvWx7RfBU0Is8=";
+  };
 
-        env.GOTOOLCHAIN = "local";
-      }).goModules;
-  in
-  {
-    pname = "concord";
-    version = "0.1.1-unstable-2026-12-25";
+  cargoHash = "sha256-oNeGT5na9GKgnMEeQYPJbH11pU/r2WRpHmSJEPgAjyQ=";
 
-    src = fetchFromGitHub {
-      owner = "concord-net";
-      repo = "concord";
-      rev = "7305c410cbba7d09e75aef7f9e74c8cf85f375c3";
-      hash = "sha256-BtCSLIIoH4soW/XqDZqSVz70ZxCakbVKmxBhgw5ab/Q=";
-    };
+  cargoBuildFlags = [
+    "--locked"
+    "--package=concord-desktop"
+  ];
 
-    cargoHash = "sha256-TdNKF0s3vyzyHygT4ftjxgPVrW/Zv9KWMj9JeCS2P1g=";
+  # Tests need network access, a TUN device, and root.
+  doCheck = false;
 
-    # The check compares `go env GOVERSION` with go.mod's toolchain line. The library hash is taken from this build.
-    patches = [ ./relax-go-toolchain.patch ];
+  nativeBuildInputs = [
+    cmake
+    gitMinimal
+    pkg-config
+    rustPlatform.bindgenHook
+  ];
 
-    cargoBuildFlags = [
-      "--locked"
-      "--package=concord-desktop"
-    ];
+  env = {
+    CFLAGS = "-DNDEBUG";
+    CXXFLAGS = "-DNDEBUG";
+  };
 
-    # Tests need network access, a TUN device, and root.
-    doCheck = false;
+  preBuild = ''
+    # cargoSetupHook asks for a system AWS-LC. Concord builds it from source.
+    unset AWS_LC_SYS_USE_SYSTEM
+  '';
 
-    nativeBuildInputs = [
-      cmake
-      gitMinimal
-      go
-      pkg-config
-      rustPlatform.bindgenHook
-    ];
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    "$out/bin/concord" run -h | grep -F "Usage: concord run"
+    runHook postInstallCheck
+  '';
 
-    # The core pins these bytes, then loads that file from a memfd. patchelf has no per-file exclude.
-    stripExclude = [ "libconcord_tsnet.so" ];
-    dontPatchELF = true;
+  passthru.updateScript = ./update.sh;
 
-    env = {
-      CONCORD_TSNET_REQUIRED = "1";
-      CFLAGS = "-DNDEBUG";
-      CXXFLAGS = "-DNDEBUG";
-    };
-
-    preBuild = ''
-      # cargoSetupHook asks for a system AWS-LC. Concord builds it from source.
-      unset AWS_LC_SYS_USE_SYSTEM
-
-      export GOCACHE=$TMPDIR/go-cache
-      export GOPATH=$TMPDIR/go
-      export GOMODCACHE=$TMPDIR/gomodcache
-      export GOPROXY=file://${tsnetModules}
-      export GOSUMDB=off
-      export HOME=$TMPDIR/home
-      mkdir -p "$GOCACHE" "$GOMODCACHE" "$HOME"
-    '';
-
-    # cargoInstallHook removes target/release, where the host build script writes this library.
-    preInstall = ''
-      libso=$(find target -name libconcord_tsnet.so -print -quit)
-      if [[ -z $libso ]]; then
-        echo "libconcord_tsnet.so was not produced" >&2
-        find target -name '*.so' >&2 || true
-        exit 1
-      fi
-      install -Dm755 "$libso" "$out/bin/libconcord_tsnet.so"
-    '';
-
-    doInstallCheck = true;
-    installCheckPhase = ''
-      runHook preInstallCheck
-      "$out/bin/concord" run -h | grep -F "Usage: concord run"
-      test -f "$out/bin/libconcord_tsnet.so"
-      runHook postInstallCheck
-    '';
-
-    passthru = {
-      inherit tsnetModules;
-      updateScript = ./update.sh;
-    };
-
-    meta = {
-      description = "Proxy core written in Rust that reads Clash profiles, routes connections by rules through proxy groups to an outbound protocol, and runs on its own or inside an application over a control API";
-      homepage = "https://github.com/concord-net/concord";
-      license = lib.licenses.gpl3Plus;
-      maintainers = [ lib.maintainers._9bingyin ];
-      mainProgram = "concord";
-      platforms = lib.intersectLists lib.platforms.linux (lib.platforms.x86_64 ++ lib.platforms.aarch64);
-    };
-  }
-)
+  meta = {
+    description = "Proxy core written in Rust that reads Clash profiles, routes connections by rules through proxy groups to an outbound protocol, and runs on its own or inside an application over a control API";
+    homepage = "https://github.com/concord-net/concord";
+    license = lib.licenses.gpl3Plus;
+    maintainers = [ lib.maintainers._9bingyin ];
+    mainProgram = "concord";
+    platforms = lib.intersectLists lib.platforms.linux (lib.platforms.x86_64 ++ lib.platforms.aarch64);
+  };
+}

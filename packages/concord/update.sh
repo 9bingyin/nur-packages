@@ -1,5 +1,5 @@
 #!/usr/bin/env nix
-#! nix shell --inputs-from . nixpkgs#bash nixpkgs#coreutils nixpkgs#curl nixpkgs#gnused nixpkgs#jq nixpkgs#nix-update nixpkgs#patch --command bash
+#! nix shell --inputs-from . nixpkgs#bash nixpkgs#coreutils nixpkgs#curl nixpkgs#gnused nixpkgs#jq nixpkgs#nix-update --command bash
 
 set -euo pipefail
 
@@ -57,18 +57,12 @@ cleanup() {
 trap cleanup EXIT
 
 sed -i \
-  -e "s|^    version = \".*\";\$|    version = \"$version\";|" \
+  -e "s|^  version = \".*\";\$|  version = \"$version\";|" \
   -e "s|rev = \"[0-9a-f]\\{40\\}\";|rev = \"$rev\";|" \
   "$file"
 grep -Fq "version = \"$version\";" "$file"
 grep -Fq "rev = \"$rev\";" "$file"
 
-nix-update --flake --version=skip --custom-dep tsnetModules "$attr"
-
-src=$(nix build --no-link --print-out-paths ".#$attr.src")
-if ! patch --dry-run -p1 -d "$src" -i "$PWD/packages/concord/relax-go-toolchain.patch" >/dev/null; then
-  echo "relax-go-toolchain.patch does not apply at $rev" >&2
-  exit 1
-fi
+nix-update --flake --version=skip "$attr"
 
 echo "concord updated to $version (${rev:0:12})"
