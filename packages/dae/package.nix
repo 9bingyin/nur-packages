@@ -13,8 +13,8 @@ buildGoModule (finalAttrs: {
   src = fetchFromGitHub {
     owner = "9bingyin";
     repo = "dae";
-    rev = "9ba4285a70d587c55841e7b9f9f66158e0a0debc";
-    hash = "sha256-rBhX2eikHz+IBNOBYW7CpJALOsxgQrN3NVeJY73S1p0=";
+    rev = "f7d5ab87e11c86cffd7fe9ba14e1c08842523027";
+    hash = "sha256-kyLVBMS2Q53k98tiGCoz4UyGZfSvecwrVRJEg/D435k=";
     fetchSubmodules = true;
   };
 
