@@ -1,5 +1,6 @@
 {
   nixosModules = {
+    concord = ./nixos/concord.nix;
     engwiz = ./nixos/engwiz.nix;
     sonora = ./nixos/sonora.nix;
     usque = ./nixos/usque.nix;

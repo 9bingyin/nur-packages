@@ -131,6 +131,10 @@
             treefmt = formatter.check self;
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            concord = import ./checks/concord.nix {
+              inherit pkgs;
+              package = packages.concord;
+            };
             engwiz = import ./checks/engwiz.nix {
               inherit pkgs;
               package = packages.engwiz;
