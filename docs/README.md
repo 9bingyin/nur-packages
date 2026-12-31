@@ -23,6 +23,7 @@
 
 ## Networking
 
+- [Engwiz](networking/engwiz.md) 是用 Zig 编写的 eBPF 透明代理网关，用 NixOS 模块配置和启动。
 - [UU Steam Deck 插件](networking/uuplugin.md) 是网易 UU 主机加速的 Steam Deck 插件，用 NixOS 模块启动。
 
 ### VPN

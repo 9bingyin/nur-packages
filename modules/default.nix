@@ -1,5 +1,6 @@
 {
   nixosModules = {
+    engwiz = ./nixos/engwiz.nix;
     sonora = ./nixos/sonora.nix;
     usque = ./nixos/usque.nix;
     uuplugin = ./nixos/uuplugin.nix;

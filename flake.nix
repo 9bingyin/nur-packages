@@ -131,6 +131,10 @@
             treefmt = formatter.check self;
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            engwiz = import ./checks/engwiz.nix {
+              inherit pkgs;
+              package = packages.engwiz;
+            };
             vocat = import ./checks/vocat.nix {
               inherit pkgs;
               package = packages.vocat;
