@@ -90,12 +90,12 @@ stdenv.mkDerivation (finalAttrs: {
       --replace-fail 'version = "5.44.1"' 'version = "${terser.version}"'
     substituteInPlace linux/src/main.c \
       --replace-fail /usr/share/tailremote/web "$out/share/tailremote/web"
-    # The NixOS system profile resolves into the root-owned, sticky Nix store (1775).
-    substituteInPlace linux/src/tr_tailscale.c \
-      --replace-fail /usr/bin/tailscale /run/current-system/sw/bin/tailscale \
-      --replace-fail '|| (st.st_mode & 0022) != 0) {' \
-        '|| ((st.st_mode & 0022) != 0 && !(strcmp(dir, "${builtins.storeDir}") == 0 && (st.st_mode & 07777) == 01775))) {'
-    # The sandbox's /tmp does not satisfy the cache directory permission check.
+    # The sandbox's / and /tmp are not necessarily owned by root.
+    substituteInPlace linux/tests/test_tailscale.c \
+      --replace-fail 'CHECK(check_trusted_parent_dirs("/tailscale"));' \
+        'CHECK(stat("/", &st) == 0 && check_trusted_parent_dirs("/tailscale") == (st.st_uid == 0));'
+    substituteInPlace linux/tests/contracts/test_portal_{gnome,clipboard}.c \
+      --replace-fail /tmp/tr- "$(mktemp -d)/tr-"
     substituteInPlace linux/tests/test_wol.c \
       --replace-fail /tmp/tr_test_wol_cache_ /tmp/tr_test_wol/cache_
     # The proc tests put only /usr/bin and /bin on PATH. mv lives in coreutils.
