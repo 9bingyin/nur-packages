@@ -11,11 +11,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "ayugram-desktop-bin";
-  version = "7.2.9";
+  version = "7.6.0";
 
   src = fetchurl {
     url = "https://github.com/AyuGram/AyuGramDesktop/releases/download/v${finalAttrs.version}/AyuGram.dmg";
-    hash = "sha256-tjTkS2R9GJ9lbVTpcOldiv3INx3UtBJJM3MtO5GQels=";
+    hash = "sha256-45G+8DFpXFwBWlo1AW6Tg1ow5SIJALPxXCz3iIebZ+o=";
   };
 
   nativeBuildInputs = [
