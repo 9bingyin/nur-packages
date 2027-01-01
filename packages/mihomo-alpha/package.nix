@@ -11,8 +11,8 @@ buildGoModule rec {
   src = fetchFromGitHub {
     owner = "MetaCubeX";
     repo = "mihomo";
-    rev = "1b9d959c989d17aa6aa0c33f36f0346d2f12968c";
-    hash = "sha256-2NUSd6XAvWti5Qol26jEEAchPRcPAy59jw7Bf6998c0=";
+    rev = "5b0deda6d5c839d1c15a39f45c0693895f0fbc88";
+    hash = "sha256-PH8UHvYPF1Zr3CkZ4+l7AOkSx3oco6ApZWVQ7BZjJMk=";
   };
 
   vendorHash = "sha256-/uCz4iNki/nKSHNYD3ftBzlLCpUQRL6W/oKMS5ra/pA=";
