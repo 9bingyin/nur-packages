@@ -9,11 +9,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "macusb-bin";
-  version = "2.6";
+  version = "2.7";
 
   src = fetchurl {
     url = "https://github.com/Kruszoneq/macUSB/releases/download/v${finalAttrs.version}/macUSB.${finalAttrs.version}.dmg";
-    hash = "sha256-Lki8XTFthZqnRCn0cVAXJufcy0/8tOOrHjbW+n3v4lQ=";
+    hash = "sha256-mzW1/e6ehp38shdkSD8Cnk5KzQmdoiVnUP8Zbmij6Ao=";
   };
 
   sourceRoot = ".";
