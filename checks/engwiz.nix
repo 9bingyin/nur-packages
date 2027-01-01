@@ -17,13 +17,16 @@ pkgs.testers.runNixOSTest {
         dns = {
           listen = [ "127.0.0.1:53" ];
           upstream = "127.0.0.1:5353";
+          cache_size = 128;
+          hijack = [ "tcp+udp://any:53" ];
         };
       };
     };
 
-    specialisation.new-dns.configuration.services.engwiz.settings.dns.listen = lib.mkForce [
-      "127.0.0.1:1053"
-    ];
+    specialisation.new-dns.configuration.services.engwiz.settings = {
+      log_level = "trace";
+      dns.listen = lib.mkForce [ "127.0.0.1:1053" ];
+    };
   };
 
   testScript = ''
@@ -32,7 +35,7 @@ pkgs.testers.runNixOSTest {
     assert machine.get_unit_property(unit, "Type") == "notify-reload"
     pid = machine.get_unit_property(unit, "MainPID")
     assert int(pid) > 0
-    machine.succeed("ip link show engwiz-host")
+    machine.succeed("test -d /var/lib/engwiz", "ip link show engwiz-host")
     machine.wait_for_open_port(53)
 
     machine.succeed("/run/current-system/specialisation/new-dns/bin/switch-to-configuration test")

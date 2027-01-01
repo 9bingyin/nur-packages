@@ -15,7 +15,7 @@ let
     if pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform then
       pkgs.runCommandLocal "engwiz.json" { } ''
         cp ${settingsFile} "$out"
-        ${lib.getExe cfg.package} --check -c "$out"
+        ${lib.getExe cfg.package} check "$out"
       ''
     else
       settingsFile;
@@ -42,7 +42,8 @@ in
       description = ''
         Engwiz settings written to the Nix store and checked at build time
         when the build platform can run Engwiz.
-        Use {option}`configFile` instead for secrets or runtime-only geodata.
+        Set `gateway.data_dir` to `/var/lib/engwiz` for automatic rule and geodata updates.
+        Use {option}`configFile` instead for secrets or runtime-only local files.
       '';
     };
 
@@ -95,9 +96,11 @@ in
         ReloadSignal = "SIGHUP";
         ExecStart = utils.escapeSystemdExecArgs [
           (lib.getExe cfg.package)
-          "-c"
+          "run"
           configFile
         ];
+        StateDirectory = "engwiz";
+        StateDirectoryMode = "0700";
         Restart = "on-failure";
         RestartSec = "3s";
         LimitMEMLOCK = "infinity";

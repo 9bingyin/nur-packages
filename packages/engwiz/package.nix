@@ -10,15 +10,15 @@
   iproute2,
   nix-update-script,
 }:
-stdenv.mkDerivation {
+stdenv.mkDerivation (finalAttrs: {
   pname = "engwiz";
-  version = "0-unstable-2026-12-31";
+  version = "0-unstable-2027-01-01";
 
   src = fetchFromGitHub {
     owner = "9bingyin";
     repo = "engwiz";
-    rev = "347f0bf1b25d781a6c856479d3fabab434175b23";
-    hash = "sha256-/MDE6g5dKhfVK58/nu846fmr29PNq2wPP8/D+qWWaO0=";
+    rev = "635510b9677c9284d50ea88f75900547514f84d3";
+    hash = "sha256-4WuDVCTBJ/WP5/72s2z7EC+lqpQWd3IYGbfosPQgkoM=";
   };
 
   nativeBuildInputs = [
@@ -32,15 +32,18 @@ stdenv.mkDerivation {
     pcre2
   ];
 
+  zigBuildFlags = [
+    "--system"
+    "."
+  ];
+
   doCheck = true;
-  zigCheckFlags = [
+  zigCheckFlags = finalAttrs.zigBuildFlags ++ [
     "--summary"
     "all"
   ];
 
   postInstall = ''
-    # The controller embeds the BPF object in the executable.
-    rm "$out/lib/engwiz.bpf.o"
     wrapProgram "$out/bin/engwiz" --prefix PATH : ${lib.makeBinPath [ iproute2 ]}
   '';
 
@@ -59,4 +62,4 @@ stdenv.mkDerivation {
     mainProgram = "engwiz";
     platforms = lib.intersectLists lib.platforms.linux (lib.platforms.x86_64 ++ lib.platforms.aarch64);
   };
-}
+})
