@@ -17,8 +17,8 @@ rustPlatform.buildRustPackage {
   src = fetchFromGitHub {
     owner = "concord-net";
     repo = "concord";
-    rev = "be7821a704ab58f889bb95b0b7f0fe2d121dac87";
-    hash = "sha256-o4I+xdt+leYfQge7oObzcR/Tsv6D+DKa/p4DRMUEALE=";
+    rev = "c6d556a108df6e2127832515b945c9c2cc086fa1";
+    hash = "sha256-84poR+Z5U/XYWgzfLGZG9YkQhAoNu+KX0SqKxRQTkRU=";
   };
 
   cargoHash = "sha256-bfIhUWRCm+bzbCrn3LxK75LuB3xGliImn8cOLYQIjhQ=";
