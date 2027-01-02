@@ -17,8 +17,8 @@ stdenv.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "9bingyin";
     repo = "engwiz";
-    rev = "3378886149eb363dd19dc743f8967c8dfff50766";
-    hash = "sha256-YrSpbGqOs2P8KDE2jFcjS3qIYNRLw/AAsbWB/mIQVCM=";
+    rev = "ce73c14fdac0d8173bd962d4b99aef5dcdcf26a3";
+    hash = "sha256-5SKm9sE0om8XXRGszOBjL7izzNzxkwnK7G5RMYCTewI=";
   };
 
   nativeBuildInputs = [
