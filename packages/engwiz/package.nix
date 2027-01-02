@@ -12,13 +12,13 @@
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "engwiz";
-  version = "0-unstable-2027-01-01";
+  version = "0-unstable-2027-01-02";
 
   src = fetchFromGitHub {
     owner = "9bingyin";
     repo = "engwiz";
-    rev = "a65782eb4e1abb5540def7a48086907b438075bc";
-    hash = "sha256-nVsCU+YDPFonldQizijJg/ljFFPV1TTVntAHSlSZ6jw=";
+    rev = "3378886149eb363dd19dc743f8967c8dfff50766";
+    hash = "sha256-YrSpbGqOs2P8KDE2jFcjS3qIYNRLw/AAsbWB/mIQVCM=";
   };
 
   nativeBuildInputs = [
