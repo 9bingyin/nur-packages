@@ -12,16 +12,16 @@ let
 in
 rustPlatform.buildRustPackage {
   pname = "concord";
-  version = "0.1.1-unstable-2026-12-31";
+  version = "0.1.1-unstable-2027-01-02";
 
   src = fetchFromGitHub {
     owner = "concord-net";
     repo = "concord";
-    rev = "c6d556a108df6e2127832515b945c9c2cc086fa1";
-    hash = "sha256-84poR+Z5U/XYWgzfLGZG9YkQhAoNu+KX0SqKxRQTkRU=";
+    rev = "6e7e57e4fd0ba36f7aec7c608ac0359ffd6a59e7";
+    hash = "sha256-ErIBy5DcQWn++riKlFBeG+nKw4tcaL6yi9hpZgkyjRU=";
   };
 
-  cargoHash = "sha256-bfIhUWRCm+bzbCrn3LxK75LuB3xGliImn8cOLYQIjhQ=";
+  cargoHash = "sha256-8hoqYtf8QY1XuwjRV6H/3yWhSKKt+HH9xKu+piM0d1c=";
 
   cargoBuildFlags = [
     "--locked"
